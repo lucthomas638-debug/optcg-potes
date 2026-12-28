@@ -124,6 +124,13 @@ idb(s => [s.getAllKeys(), s.getAll()]).then(([k, v]) => {k.forEach((c, i) => put
 /* ---------- scanner ---------- */
 let stream = null, run = 0;
 function stopCam() {run++; if (!stream) return; stream.getTracks().forEach(t => t.stop()); stream = null; $('vid').srcObject = null; $('on').textContent = 'Ouvrir la caméra'}
+// Garde la photo de la carte scannée comme image, si elle n'en a pas déjà une. Elle reste sur l'appareil.
+async function keep(c, src, [x, y, w, h]) {
+  if (pics[c]) return;
+  const k = document.createElement('canvas'); k.width = Math.min(600, Math.round(w)); k.height = Math.round(k.width * h / w); k.getContext('2d').drawImage(src, x, y, w, h, 0, 0, k.width, k.height);
+  const b = await new Promise(ok => k.toBlob(ok, 'image/jpeg', .85)); if (!b || pics[c]) return;
+  put(c, b); draw(); try {await idb(s => {s.put(b, c)})} catch {}
+}
 function hit(c) {found = [c, ...found.filter(x => x !== c)].slice(0, 12); navigator.vibrate?.(60); addAll({[c]: 1}); $('smsg').textContent = `${name(c)} (${c}) ajoutée, tu en as ${own[c]}. Passe à la suivante.`}
 $('on').onclick = async () => {
   if (stream) return stopCam(), $('smsg').textContent = '';
@@ -143,13 +150,13 @@ $('on').onclick = async () => {
     let c = null; try {c = await readCode(v, box, CARDS)} catch {if (id === run) {$('smsg').textContent = 'La lecture n’a pas pu démarrer. Recharge la page.'; stopCam()} return}
     if (id !== run) return;
     if (!c) {last = ''; if (++none > 6) done = ''; if (!done && none === 1 && !found.length) $('smsg').textContent = 'Je cherche le numéro…'}
-    else {none = 0; if (c === last && c !== done) {done = c; hit(c)} last = c}
+    else {none = 0; if (c === last && c !== done) {done = c; keep(c, v, box); hit(c)} last = c}
     await new Promise(r => setTimeout(r, 120));
   }
 };
 $('photo').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; stopCam(); $('smsg').textContent = 'Je lis la photo…';
-  try {const i = await createImageBitmap(f), c = await readCode(i, null, CARDS); c ? hit(c) : $('smsg').textContent = 'Je n’ai pas réussi à lire le numéro. Reprends la photo bien droite, avec la carte qui remplit l’image, ou cherche-la par son nom.'}
+  try {const i = await createImageBitmap(f), c = await readCode(i, null, CARDS); c ? (keep(c, i, [0, 0, i.width, i.height]), hit(c)) : $('smsg').textContent = 'Je n’ai pas réussi à lire le numéro. Reprends la photo bien droite, avec la carte qui remplit l’image, ou cherche-la par son nom.'}
   catch {$('smsg').textContent = 'Cette photo n’a pas pu être lue.'}
 };
 document.addEventListener('visibilitychange', () => {if (document.hidden) stopCam()});
