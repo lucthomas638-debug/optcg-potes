@@ -1,5 +1,5 @@
 // Marché : compte, annonces, messages. Le paiement et la remise se font entre les personnes, jamais ici.
-import {SUPABASE_URL as URL_, SUPABASE_KEY as KEY, CONTACT} from './config.js?v=8';
+import {SUPABASE_URL as URL_, SUPABASE_KEY as KEY, CONTACT} from './config.js?v=9';
 
 const STATE = {neuve: 'Comme neuve', tres_bon: 'Très bon état', bon: 'Bon état', abimee: 'Abîmée'}, LANG = {fr: 'Français', en: 'Anglais', jp: 'Japonais'};
 const ERR = {pas_visible: 'Cette collection a changé ou n’est plus visible.', offre_finie: 'Cette offre a déjà une réponse ou a été remplacée.', message_invalide: 'Vérifie le prix et ton message.', non_connecte: 'Connecte-toi d’abord.', trop_messages: 'Tu as envoyé beaucoup de messages. Réessaie un peu plus tard.', trop_annonces: 'Tu as déjà 500 annonces en cours.', annonce_finie: 'Cette annonce n’est plus en ligne.', ta_propre_annonce: 'C’est ta propre annonce.', bloque: 'Tu ne peux pas écrire à cette personne.', conversation_inconnue: 'Cette conversation n’existe plus.',

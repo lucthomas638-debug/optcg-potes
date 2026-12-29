@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="fr"><head><meta charset="utf-8"><script>/* Ancienne adresse : on part vers la nouvelle avec les cartes, le groupe et le pseudo gardés ici. */
+if (['optcg-potes.pages.dev', 'lucthomas638-debug.github.io'].includes(location.hostname)) {const g = k => {try {return JSON.parse(localStorage.getItem(k))} catch {return null}}; location.replace('https://optcg-market.pages.dev/' + (/^#(ami|moi)=/.test(location.hash) ? location.hash : '#reprise=' + encodeURIComponent(JSON.stringify({c: g('optcg-cards') || {}, t: g('optcg-team'), m: g('optcg-me')}))))}</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>OPTCG Market</title><meta name="claude:search" content="Appli de collection One Piece Card Game en français : scanner de cartes par la caméra ou une photo, choix de la version, nombre d’exemplaires, recherche par nom, numéro ou description, decks et cartes manquantes. Gestionnaire de collection et deck checker, violet et rose."><meta name="description" content="Scanne ta collection One Piece Card Game, vends tes cartes et trouve celles qui te manquent près de chez toi.">
 <meta name="theme-color" content="#4b1d73"><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Figtree:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=8"></head><body>
+<link rel="stylesheet" href="style.css?v=9"></head><body>
 <header><div class="in"><div class="tl" data-mk hidden><a id="inb" href="#messages" hidden>Messages</a><a id="acc" href="#compte">Se connecter</a></div><h1>OPTCG Market</h1><p id="sum" aria-live="polite">Chargement…</p></div></header>
 <nav aria-label="Vues"><a href="#cartes">Cartes</a><a href="#collection">Collection</a><a href="#scan">Scanner</a><a href="#marche" data-mk hidden>Marché</a><a href="#membres" data-mk hidden>Membres</a></nav>
 <main class="in">
@@ -38,4 +39,4 @@
 <section id="v-compte" hidden><div id="cpt" class="st"></div></section><section id="v-messages" hidden><div id="mbox" class="st"></div></section><section id="v-membres" hidden><h2>Membres</h2><div id="mbs" class="st"></div></section><section id="v-vendeur" hidden><div id="vnd" class="st"></div></section><section id="v-regles" hidden><div id="rgl" class="st"></div></section><dialog id="dlg"></dialog><div id="bar" hidden></div>
 </main><div id="toast" role="status" hidden></div>
 <footer class="in soft"><span data-mk hidden><a href="#regles">Règles, conseils et données</a>. </span>Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
-<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=8"></script></body></html>
+<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=9"></script></body></html>

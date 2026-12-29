@@ -1,8 +1,8 @@
-import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=8';
-import {market, VIEWS} from './marche.js?v=8';
+import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=9';
+import {market, VIEWS} from './marche.js?v=9';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=8';
-import {read, lookup, readPhoto, warm} from './lire.js?v=8';
+import {ready, similar, fold} from './scan.js?v=9';
+import {read, lookup, readPhoto, warm} from './lire.js?v=9';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -410,7 +410,18 @@ let loading; const texts = () => loading ??= fetch('data/textes.json').then(r =>
   TXT = j; FULL = Object.keys(CARDS).map(c => {const t = TXT[c] || [], x = CARDS[c]; return [c, fold(`${t[2] || ''} ${t[3] || ''} ${x[9] || x[8]}`), fold(`${t[0] || ''} ${t[1] || ''} ${x[8]}`)]}); draw();
 }).catch(e => {loading = null; throw e});
 addEventListener('hashchange', async () => {await readLink(); await readMe(); draw(); scrollTo(0, 0)});
-await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
+// Arrivée depuis l'ancienne adresse : on reprend les cartes, en gardant le plus grand nombre de chaque.
+function readMove() {
+  if (!location.hash.startsWith('#reprise=')) return;
+  try {
+    if (/^https:\/\/(optcg-potes\.pages\.dev|lucthomas638-debug\.github\.io)\//.test(document.referrer)) {
+      const o = JSON.parse(decodeURIComponent(location.hash.slice(9))), c = clean(o.c), n = Object.keys(c).length; for (const k in c) own[k] = Math.max(own[k] || 0, c[k]);
+      if (n) {store('optcg-cards', own); store('optcg-acc-late', 'hors'); toast('Bienvenue à la nouvelle adresse ! Tes cartes t’ont suivi.')}
+      if (!team && /^[0-9a-f-]{36}$/i.test(o.t || '')) {team = o.t; store('optcg-team', team); dirty = true; store('optcg-dirty', true)} if (!me && o.m) {me = String(o.m).slice(0, 24); store('optcg-me', me); $('me').value = me}
+    }
+  } catch {} history.replaceState(null, '', '#collection');
+}
+readMove(); await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
 // Recherche du marché : numéros des cartes dont le nom, le numéro ou le type correspond.
 const codesFor = q => {const w = fold(q).split(' ').filter(Boolean), t = q.replace(/[^a-z0-9]/gi, '').toLowerCase(); return INDEX.filter(([c, n, k]) => w.every(x => (' ' + n).includes(' ' + x)) || (/\d/.test(t) && k.startsWith(t))).map(x => x[0])};
 if (live && MARCHE) {
