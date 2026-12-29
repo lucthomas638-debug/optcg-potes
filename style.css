@@ -58,3 +58,4 @@ img.wait{background:var(--line)}
 .mos{display:grid;grid-template-columns:1fr 1fr;gap:4px}.mos img{border-radius:5px!important}.its{margin:0;padding:0;list-style:none;max-height:220px;overflow:auto;font-size:15px}.its li{padding:4px 0}.of2{display:block;font-size:18px}.ms>div{max-width:84%;padding:10px 14px;border-radius:14px;overflow-wrap:anywhere}.ms .row{margin:8px 0 4px}.ms>div>button{margin:8px 0 4px;height:auto;padding:8px 14px}
 .rt{text-align:right}.th>.rt{white-space:nowrap}fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}.ck input[type=radio]{appearance:auto}#v-collection .head .btn{font-size:15px;padding:0 12px}@media(max-width:460px){nav{gap:0;padding:0 4px}nav a{padding-inline:5px;font-size:14px;flex:1}}
 #bar b{flex:1 1 200px}body:has(#bar:not([hidden])) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}body:has(#bar:not([hidden])) main{padding-bottom:140px}
+.cel>p{grid-column:1/-1}
