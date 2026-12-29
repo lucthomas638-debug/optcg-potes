@@ -125,7 +125,8 @@ async function openCloud() {
     store('optcg-cards', own); draw();
   }, () => {if (first) toast('Ta collection en ligne ne répond pas. Les ajouts restent sur cet appareil pour l’instant.')});
 }
-function commit() {store('optcg-cards', own); if (!cloud && window.claude?.use) store('optcg-cloud-late', true); saveCloud(); if (team) {dirty = true; store('optcg-dirty', true); push()}}
+let kept = false; // demande au navigateur de ne pas effacer la collection tout seul
+function commit() {store('optcg-cards', own); if (!kept) {kept = true; navigator.storage?.persist?.().catch(() => {})} if (!cloud && window.claude?.use) store('optcg-cloud-late', true); saveCloud(); if (team) {dirty = true; store('optcg-dirty', true); push()}}
 function change(f) {past.push({...own}); if (past.length > 40) past.shift(); f(); own = clean(own); commit(); draw()}
 const addAll = o => change(() => {for (const c in o) own[c] = Math.min(999, (own[c] || 0) + o[c])});
 document.addEventListener('click', e => {
@@ -248,7 +249,7 @@ async function accept(code, likely, shot) {
 }
 const suggest = r => {maybe = [r.key, ...r.others.map(x => x.key)].filter(k => CARDS[base(k)]).slice(0, 5); draw()};
 // L'appli Claude bloque la caméra en direct : on met alors le bouton photo en avant.
-const NOCAM = 'La caméra en direct est bloquée ici. Touche « Prendre une photo », ou choisis plusieurs photos d’un coup.';
+const NOCAM = (self === top ? 'Je n’ai pas accès à la caméra. Autorise-la pour ce site dans les réglages du navigateur, puis recharge la page. Sinon, t' : 'La caméra en direct est bloquée ici. T') + 'ouche « Prendre une photo », ou choisis plusieurs photos d’un coup.';
 const noCam = () => {$('cam').classList.add('off'); $('on').classList.remove('go'); $('lp').classList.add('go'); $('lp').parentNode.prepend($('lp'))};
 $('on').onclick = async () => {
   if (stream) return stopCam(), $('smsg').textContent = '';

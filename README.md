@@ -5,12 +5,12 @@ Petit site pour gérer sa collection One Piece Card Game et la comparer entre po
 - Recherche par nom (français ou anglais), numéro ou mots de la description, et ajout par liste
 - Fiches en français et en anglais : nom, coût, puissance, contre, type et description
 - Versions alternatives (v2, v3…) et cartes DON!! comptées à part
-- Scanner sur téléphone et tablette : il reconnaît l'illustration, quelle que soit la langue de la carte. Si elle existe en plusieurs versions, il les affiche toutes et attend ton choix. Il demande ensuite combien tu en as S'il hésite, il lit le numéro, le nom, la description, le coût et la puissance. Tout se fait sur l'appareil, aucune photo n'est envoyée
+- Scanner sur téléphone et tablette : il reconnaît l'illustration, quelle que soit la langue de la carte. Si elle existe en plusieurs versions, il les affiche toutes et attend ton choix. Il demande ensuite combien tu en as. S'il hésite, il lit le numéro, le nom, la description, le coût et la puissance. Tout se fait sur l'appareil, aucune photo n'est envoyée
 - Decks classés selon ce qu'on possède déjà, avec les cartes manquantes et qui peut les prêter
 - Comparaison par lien, ou en direct dans un groupe
 
 ## Mettre en ligne
-Settings, Pages, « Deploy from a branch », branche `main`, dossier `/ (root)`.
+Settings, Pages, « Deploy from a branch », branche `main`, dossier `/ (root)`. Avec un compte GitHub gratuit, le dépôt doit être public.
 
 ## Activer les groupes en direct
 1. Dans un projet Supabase, exécuter `supabase/schema.sql`.
@@ -19,7 +19,7 @@ Settings, Pages, « Deploy from a branch », branche `main`, dossier `/ (root)`.
 Le code d'un groupe suffit pour y entrer et voir les cartes de ses membres : ne le donner qu'à ses potes.
 
 ## Images
-Le dépôt ne contient aucune image de carte. Chacun peut ajouter les siennes, qui restent sur son appareil. Noms de fichiers reconnus : `OP01-016 Nami.webp`, `OP01-016 Nami v2.webp`, `DON!! Kyros.webp`.
+`img/*.webp` contient les images des cartes, rangées par paquets d'environ 1 Mo, et `data/images.json` dit où trouver chacune. Le site ne charge que les paquets affichés. On peut aussi importer ses propres images, qui restent sur l'appareil : `OP01-016 Nami.webp`, `OP01-016 Nami v2.webp`, `DON!! Kyros.webp`.
 
 ## Données
 - `data/cards.json` : noms, coûts, puissances et types
