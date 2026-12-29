@@ -1,5 +1,5 @@
 // Marché : compte, annonces, messages. Le paiement et la remise se font entre les personnes, jamais ici.
-import {SUPABASE_URL as URL_, SUPABASE_KEY as KEY, CONTACT} from './config.js?v=7';
+import {SUPABASE_URL as URL_, SUPABASE_KEY as KEY, CONTACT} from './config.js?v=8';
 
 const STATE = {neuve: 'Comme neuve', tres_bon: 'Très bon état', bon: 'Bon état', abimee: 'Abîmée'}, LANG = {fr: 'Français', en: 'Anglais', jp: 'Japonais'};
 const ERR = {pas_visible: 'Cette collection a changé ou n’est plus visible.', offre_finie: 'Cette offre a déjà une réponse ou a été remplacée.', message_invalide: 'Vérifie le prix et ton message.', non_connecte: 'Connecte-toi d’abord.', trop_messages: 'Tu as envoyé beaucoup de messages. Réessaie un peu plus tard.', trop_annonces: 'Tu as déjà 500 annonces en cours.', annonce_finie: 'Cette annonce n’est plus en ligne.', ta_propre_annonce: 'C’est ta propre annonce.', bloque: 'Tu ne peux pas écrire à cette personne.', conversation_inconnue: 'Cette conversation n’existe plus.',
@@ -29,14 +29,15 @@ export function market(x) {
 
   /* ---------- collection gardée dans le compte ---------- */
   let timer, late = load('optcg-acc-late', false);
-  const push = () => {if (!ses) return; late = true; store('optcg-acc-late', true); clearTimeout(timer); timer = setTimeout(async () => {
-    if (!on()) return; const s = JSON.stringify(x.own()); try {await rows('optcg_collections?on_conflict=user_id', {method: 'POST', body: {user_id: ses.id, cards: x.own(), updated_at: new Date().toISOString()}, headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}}); if (s === JSON.stringify(x.own())) {late = false; store('optcg-acc-late', false)}} catch {}
+  const push = () => {if (!ses) return store('optcg-acc-late', 'hors'); if (late !== 'hors') late = true; store('optcg-acc-late', late); clearTimeout(timer); timer = setTimeout(async () => {
+    if (!on() || late === 'hors') return; const s = JSON.stringify(x.own()); try {await rows('optcg_collections?on_conflict=user_id', {method: 'POST', body: {user_id: ses.id, cards: x.own(), updated_at: new Date().toISOString()}, headers: {Prefer: 'resolution=merge-duplicates,return=minimal'}}); if (s === JSON.stringify(x.own())) {late = false; store('optcg-acc-late', false)}} catch {}
   }, 900)};
   async function pull() {
-    const r = await api(`/rest/v1/optcg_collections?select=cards&user_id=eq.${ses.id}`), got = x.clean(r[0]?.cards), who = load('optcg-acc-seen', null), mine = x.own();
-    if (who && who !== ses.id) x.setOwn(got); // l'appareil servait à quelqu'un d'autre
-    else if (!who) {const o = {...got}; for (const c in mine) o[c] = Math.max(o[c] || 0, mine[c]); x.setOwn(o); if (JSON.stringify(o) !== JSON.stringify(got)) push()}
-    else if (late) push(); else if (r[0]) x.setOwn(got);
+    const r = await api(`/rest/v1/optcg_collections?select=cards&user_id=eq.${ses.id}`), got = x.clean(r[0]?.cards), who = load('optcg-acc-seen', null), mine = x.own(), merge = () => {const o = {...got}; for (const c in mine) o[c] = Math.max(o[c] || 0, mine[c]); late = false; x.setOwn(o); if (JSON.stringify(o) !== JSON.stringify(got)) push(); else store('optcg-acc-late', false)}; late = load('optcg-acc-late', false);
+    if (who && who !== ses.id) {late = false; store('optcg-acc-late', false); x.setOwn(got)} // l'appareil servait à quelqu'un d'autre
+    // Premier passage, cartes ajoutées sans être connecté, ou rien d'enregistré dans le compte : on garde le plus grand nombre de chaque.
+    else if (!who || late === 'hors' || !r[0]) merge();
+    else if (late) push(); else x.setOwn(got);
     store('optcg-acc-seen', ses.id);
   }
   async function enter() {
@@ -232,6 +233,8 @@ export function market(x) {
   $('mq').oninput = $('mp').oninput = soon; for (const i of ['ml', 'ms', 'mk', 'mo']) $(i).onchange = () => find(); $('mmore').onclick = () => find(true);
   document.addEventListener('click', e => {const b = e.target.closest('[data-sell],[data-ask],[data-bid]'); if (!b) return; if (b.dataset.sell) sell(b.dataset.sell); else if (b.dataset.bid) {const l = items.find(q => q.id === b.dataset.bid); if (l) bid({listing: l.id, pseudo: l.pseudo, items: l.items, card: l.card, price: l.price})} else {const l = items.find(q => q.id === b.dataset.ask); if (l) ask(l)}});
   badge(); loadPrices(); if (ses) enter().then(() => {if (view === 'marche') find(); if (['compte', 'messages', 'msg', 'membres', 'vendeur'].includes(view)) {const [v, a] = [view, arg]; view = ''; show(v, a)}}).catch(() => {});
-  setInterval(() => {if (document.hidden || !on()) return; if (view === 'msg') paintThread()}, 8000); setInterval(() => {if (!document.hidden) inbox()}, 45000); document.addEventListener('visibilitychange', () => {if (!document.hidden) inbox()});
+  setInterval(() => {if (document.hidden || !on()) return; if (view === 'msg') paintThread()}, 8000); setInterval(() => {if (!document.hidden) inbox()}, 45000); document.addEventListener('visibilitychange', () => {if (document.hidden || !on()) return; inbox(); if (!late) pull().catch(() => {})});
+  // Connexion ou cartes changées dans un autre onglet.
+  addEventListener('storage', e => {if (e.key === 'optcg-cards') x.reload(); if (e.key === 'optcg-session') {const was = ses?.id; ses = load('optcg-session', null); if (!ses) {prof = null; box = []; badge()} else if (ses.id !== was) enter().catch(() => {})} if (e.key === 'optcg-acc-late') late = load('optcg-acc-late', false)});
   return {show, push, on, pick, chosen: k => sel && !sel.user ? sel.items[k] || 0 : 0, offer: c => {const p = prices[c]; return p ? `<a href="#marche=${c}">${p[0]} en vente dès ${euro(p[1])}</a>` : ''}};
 }

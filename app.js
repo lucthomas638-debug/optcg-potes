@@ -1,8 +1,8 @@
-import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=7';
-import {market, VIEWS} from './marche.js?v=7';
+import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=8';
+import {market, VIEWS} from './marche.js?v=8';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=7';
-import {read, lookup, readPhoto, warm} from './lire.js?v=7';
+import {ready, similar, fold} from './scan.js?v=8';
+import {read, lookup, readPhoto, warm} from './lire.js?v=8';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -415,7 +415,7 @@ await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => 
 const codesFor = q => {const w = fold(q).split(' ').filter(Boolean), t = q.replace(/[^a-z0-9]/gi, '').toLowerCase(); return INDEX.filter(([c, n, k]) => w.every(x => (' ' + n).includes(' ' + x)) || (/\d/.test(t) && k.startsWith(t))).map(x => x[0])};
 if (live && MARCHE) {
   for (const e of document.querySelectorAll('[data-mk]')) e.hidden = false;
-  M = market({$, esc, toast, name, num, pic, base, load, store, clean, draw, cell, sorted, own: () => own, setOwn: o => {own = clean(o); store('optcg-cards', own); draw()}, change: f => change(() => f(own)), codes: codesFor}); draw();
+  M = market({$, esc, toast, name, num, pic, base, load, store, clean, draw, cell, sorted, own: () => own, reload: () => {own = clean(load('optcg-cards', {})); draw()}, setOwn: o => {own = clean(o); store('optcg-cards', own); draw()}, change: f => change(() => f(own)), codes: codesFor}); draw();
 }
 texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));
 openCloud();
