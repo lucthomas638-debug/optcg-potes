@@ -5,7 +5,7 @@ Petit site pour gérer sa collection One Piece Card Game et la comparer entre po
 - Recherche par nom (français ou anglais), numéro ou mots de la description, et ajout par liste
 - Fiches en français et en anglais : nom, coût, puissance, contre, type et description
 - Versions alternatives (v2, v3…) et cartes DON!! comptées à part
-- Scanner sur téléphone et tablette : il reconnaît l'illustration, quelle que soit la langue de la carte. Si elle existe en plusieurs versions, il les affiche toutes et attend ton choix. Il demande ensuite combien tu en as. S'il hésite, il lit le numéro, le nom, la description, le coût et la puissance. Tout se fait sur l'appareil, aucune photo n'est envoyée
+- Scanner sur téléphone et tablette : il lit le numéro, le nom, le coût et la puissance, puis cherche la carte dans le catalogue. Si elle existe en plusieurs versions, il les affiche toutes et attend ton choix. Il demande ensuite combien tu en as. La comparaison d'image ne sert qu'à proposer des cartes quand rien n'est lisible (DON!!, reflet). Tout se fait sur l'appareil, aucune photo n'est envoyée
 - Decks classés selon ce qu'on possède déjà, avec les cartes manquantes et qui peut les prêter
 - Comparaison par lien, ou en direct dans un groupe
 

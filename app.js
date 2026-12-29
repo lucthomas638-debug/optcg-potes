@@ -1,6 +1,7 @@
 import {SUPABASE_URL, SUPABASE_KEY} from './config.js';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, readCard, textIndex, fold} from './scan.js';
+import {ready, similar, fold} from './scan.js?v=3';
+import {read, lookup, readPhoto, warm} from './lire.js?v=3';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -17,7 +18,7 @@ const [CARDS, KEYS] = await Promise.all(['cards', 'empreintes'].map(f => fetch(`
 const VERS = {}; for (const k of new Set(KEYS)) (VERS[base(k)] ??= []).push(k);
 for (const c in VERS) VERS[c].sort((a, b) => (ver(a) || 0) - (ver(b) || 0));
 // Descriptions : code → [effet anglais, déclenchement anglais, effet français, déclenchement français, 1 si le texte français est officiel]
-let TXT = {}, FULL = null, finder = null;
+let TXT = {}, FULL = null;
 const INDEX = Object.entries(CARDS).map(([c, x]) => [c, fold(c + ' ' + x[0] + ' ' + x[1]), c.replace('-', '').toLowerCase()]);
 const COL = {Red: ['Rouge', '#e0392f'], Green: ['Vert', '#2f9e55'], Blue: ['Bleu', '#2f7fd0'], Purple: ['Violet', '#8a45b8'], Black: ['Noir', '#333'], Yellow: ['Jaune', '#f0cd2e']};
 const CAT = {Leader: 'Leader', Character: 'Personnage', Event: 'Événement', Stage: 'Lieu', DON: 'Carte DON!!'};
@@ -247,7 +248,14 @@ async function accept(code, likely, shot) {
   if (!n) {$('smsg').textContent = 'Carte non ajoutée. Passe à la suivante.'; return}
   if (shot) keep(k, shot, [0, 0, shot.width, shot.height]); hit(k, n);
 }
-const suggest = r => {maybe = [r.key, ...r.others.map(x => x.key)].filter(k => CARDS[base(k)]).slice(0, 5); draw()};
+const suggest = l => {maybe = l.filter(k => CARDS[base(k)]).slice(0, 8); draw()};
+// Ce qui a été lu sur la carte, affiché en direct.
+const told = q => q && [q.name, q.cost && `coût ${q.cost}`, q.power && `puissance ${q.power}`, q.code].filter(Boolean).join(', ');
+// Carte trouvée : on cherche la version la plus ressemblante, seulement pour l'entourer dans la liste.
+async function got(code, src, box) {
+  let like = null; if ((VERS[code] || []).length > 1) try {like = (await similar(src, box)).find(x => x.code === code)?.key} catch {}
+  await accept(code, like, snap(src, box));
+}
 // L'appli Claude bloque la caméra en direct : on met alors le bouton photo en avant.
 const NOCAM = (self === top ? 'Je n’ai pas accès à la caméra. Autorise-la pour ce site dans les réglages du navigateur, puis recharge la page. Sinon, t' : 'La caméra en direct est bloquée ici. T') + 'ouche « Prendre une photo », ou choisis plusieurs photos d’un coup.';
 const noCam = () => {$('cam').classList.add('off'); $('on').classList.remove('go'); $('lp').classList.add('go'); $('lp').parentNode.prepend($('lp'))};
@@ -256,30 +264,39 @@ $('on').onclick = async () => {
   if (!navigator.mediaDevices?.getUserMedia) {$('smsg').textContent = NOCAM; noCam(); return}
   const id = ++run; $('smsg').textContent = 'J’ouvre la caméra…';
   try {
-    const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1440}}, audio: false});
+    const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 2560}, height: {ideal: 1920}}, audio: false});
     if (id !== run) return s.getTracks().forEach(t => t.stop());
     stream = s; $('cam').classList.remove('off'); $('vid').srcObject = s; await $('vid').play(); $('on').textContent = 'Fermer la caméra'; $('smsg').textContent = 'Je prépare la reconnaissance…';
   } catch {if (id === run) $('smsg').textContent = NOCAM; if (id === run) noCam(); return}
-  try {await ready(); await texts()} catch {if (id === run) {$('smsg').textContent = 'La reconnaissance n’a pas pu démarrer. Vérifie ta connexion et recharge la page.'; stopCam()} return}
-  if (id !== run) return; $('smsg').textContent = 'Place une carte dans le cadre.';
-  // Deux images d'accord valident une carte ; elle n'est recomptée qu'après avoir quitté le cadre.
-  let last = '', done = '', gone = 0, doubt = 0;
+  try {await warm(); ready()} catch {if (id === run) {$('smsg').textContent = 'La lecture n’a pas pu démarrer. Vérifie ta connexion et recharge la page.'; stopCam()} return}
+  if (id !== run) return; const wait = 'Place une carte dans le cadre.'; $('smsg').textContent = wait;
+  // Les lectures de plusieurs images de suite se complètent. Une carte n'est redemandée qu'après avoir quitté le cadre.
+  let reads = [], done = '', gone = 0, tries = 0, shown = '';
+  const still = document.createElement('canvas'), pen = still.getContext('2d', {willReadFrequently: true});
   while (id === run) {
     const v = $('vid'); if (!v.videoWidth) {await new Promise(r => setTimeout(r, 200)); continue}
     const W = v.clientWidth, H = v.clientHeight, k = Math.max(W / v.videoWidth, H / v.videoHeight), f = $('frame').getBoundingClientRect(), q = v.getBoundingClientRect();
     const box = [(f.left - q.left + (v.videoWidth * k - W) / 2) / k, (f.top - q.top + (v.videoHeight * k - H) / 2) / k, f.width / k, f.height / k];
-    // La lecture du texte est plus lente : on fige l'image et on ne la lance qu'après plusieurs hésitations.
-    const deep = doubt === 4; let src = v; if (deep) {src = document.createElement('canvas'); src.width = v.videoWidth; src.height = v.videoHeight; src.getContext('2d').drawImage(v, 0, 0); $('smsg').textContent = 'Je lis le texte de la carte, ne bouge pas…'}
-    let r = null; try {r = await readCard(src, {cards: CARDS, search: finder, box, deep})} catch (e) {console.warn(e)}
+    still.width = v.videoWidth; still.height = v.videoHeight; pen.drawImage(v, 0, 0);
+    let x = null; try {x = await read(still, box, CARDS)} catch (e) {console.warn(e)}
     if (id !== run) return;
-    if (r?.sure && r.code !== done) {
-      gone = 0; if (r.by !== 'image' || r.code === last) {done = r.code; doubt = 0; last = ''; await accept(r.code, r.guess ? r.key : null, snap(src, r.box)); if (id !== run) return} else last = r.code;
-    } else if (r?.sure) {gone = 0; doubt = 0}
+    const some = x && (x.code || x.name.top > .7 || (x.power && x.cost));
+    if (!some) {if (++gone > 5) {reads = []; done = ''; tries = 0; if (!maybe.length) $('smsg').textContent = wait}}
     else {
-      last = ''; if (r?.code !== done && ++gone > 4) done = '';
-      if (r && r.score > .8 && r.code !== done) {if (deep) {suggest(r); $('smsg').textContent = 'J’hésite. Choisis la bonne carte, ou bouge un peu pour éviter les reflets.'; doubt = -14} else doubt++} else if (doubt > 0) doubt = 0;
+      gone = 0; const last = reads[reads.length - 1];
+      // Autre carte dans le cadre : on repart de zéro.
+      if (last && ((x.code && last.code && x.code !== last.code) || (x.name.top > .85 && last.name.top > .85 && !Object.keys(x.name.hit).some(c => x.name.hit[c] > .85 && last.name.hit[c] > .85)))) {reads = []; tries = 0}
+      reads.push(x); if (reads.length > 8) reads.shift();
+      const l = lookup(reads, CARDS), mine = done && (l.code === done || (!l.sure && l.list.includes(done)));
+      if (!mine) {
+        const t = told(l.read); if (t) $('smsg').textContent = `Je lis : ${t}${maybe.length ? '. Choisis la bonne carte en dessous, ou rapproche-toi du numéro en bas à droite.' : ''}`;
+        if (l.sure) {done = l.code; reads = []; tries = 0; await got(l.code, still, box); if (id !== run) return}
+        else if (++tries === 6 && l.list.length) suggest(l.list);
+      }
     }
-    await new Promise(r => setTimeout(r, 60));
+    // Rien de lisible depuis un moment (carte DON!!, reflet) : on propose les cartes qui ressemblent.
+    if (!some && gone === 5 && !maybe.length) {try {const g = await similar(still, box); if (id !== run) return; if (g[0]?.score > .9 && g[0].code !== done) {suggest(g.slice(0, 5).map(o => o.key)); $('smsg').textContent = 'Je n’arrive pas à lire cette carte. Est-ce l’une de celles-ci ?'}} catch {}}
+    await new Promise(r => setTimeout(r, 30));
   }
 };
 // Photos : une seule, ou plusieurs lues l'une après l'autre. En cas de doute, on attend le choix avant de passer à la suivante.
@@ -291,11 +308,12 @@ async function photos(e) {
     const at = l.length > 1 ? `Photo ${i + 1} sur ${l.length}. ` : '';
     maybe = []; draw(); $('smsg').textContent = at + 'Je regarde la photo…';
     try {
-      const b = await createImageBitmap(f, {imageOrientation: 'from-image'}); await ready(); await texts(); const r = await readCard(b, {cards: CARDS, search: finder});
+      const b = await createImageBitmap(f, {imageOrientation: 'from-image'}); await warm(); const r = await readPhoto(b, CARDS);
       if (id !== batch) return;
-      if (r.sure) await accept(r.code, r.guess ? r.key : null, snap(b, r.box));
+      if (r?.sure) await got(r.code, b, r.box);
       else {
-        suggest(r); $('smsg').textContent = at + (maybe.length ? 'Je ne suis pas sûr. Choisis la bonne carte en dessous.' : 'Carte non reconnue. Reprends-la bien droite et sans reflet.');
+        let list = r?.list || []; if (!list.length) {const g = await similar(b); if (g[0]?.score > .85) list = g.slice(0, 5).map(o => o.key)}
+        suggest(list); const t = told(r?.read); $('smsg').textContent = at + (maybe.length ? `${t ? `Je lis : ${t}. ` : ''}Choisis la bonne carte en dessous.` : 'Carte illisible. Reprends-la bien droite et sans reflet.');
         if (l.length > 1 && maybe.length) {$('maybe').scrollIntoView({block: 'nearest'}); await new Promise(ok => answered = ok); answered = null}
       }
       b.close();
@@ -363,7 +381,7 @@ $('cmp').onclick = e => {const b = e.target.closest('button'); if (!b) return; i
 
 // Descriptions, chargées après l'affichage. Elles servent aussi à la recherche et au scanner.
 let loading; const texts = () => loading ??= fetch('data/textes.json').then(r => r.json()).then(j => {
-  TXT = j; finder = textIndex(CARDS, TXT); FULL = Object.keys(CARDS).map(c => {const t = TXT[c] || [], x = CARDS[c]; return [c, fold(`${t[2] || ''} ${t[3] || ''} ${x[9] || x[8]}`), fold(`${t[0] || ''} ${t[1] || ''} ${x[8]}`)]}); draw();
+  TXT = j; FULL = Object.keys(CARDS).map(c => {const t = TXT[c] || [], x = CARDS[c]; return [c, fold(`${t[2] || ''} ${t[3] || ''} ${x[9] || x[8]}`), fold(`${t[0] || ''} ${t[1] || ''} ${x[8]}`)]}); draw();
 }).catch(e => {loading = null; throw e});
 addEventListener('hashchange', async () => {await readLink(); draw(); scrollTo(0, 0)});
 await readLink(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
