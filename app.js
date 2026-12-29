@@ -1,4 +1,4 @@
-import {SUPABASE_URL, SUPABASE_KEY} from './config.js';
+import {SUPABASE_URL, SUPABASE_KEY} from './config.js?v=5';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
 import {ready, similar, fold} from './scan.js?v=5';
 import {read, lookup, readPhoto, warm} from './lire.js?v=5';
