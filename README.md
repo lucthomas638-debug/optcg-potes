@@ -1,6 +1,6 @@
-# OPTCG entre potes
+# OPTCG Market
 
-Petit site pour gérer sa collection One Piece Card Game et la comparer entre potes.
+Petit site pour gérer sa collection One Piece Card Game, vendre ses cartes et en trouver.
 
 - Recherche par nom (français ou anglais), numéro ou mots de la description, et ajout par liste
 - Fiches en français et en anglais : nom, coût, puissance, contre, type et description
