@@ -1,42 +1,62 @@
 import {SUPABASE_URL, SUPABASE_KEY} from './config.js';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {readCode} from './scan.js';
+import {ready, readCard, textIndex, fold} from './scan.js';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const load = (k, d) => {try {return JSON.parse(localStorage.getItem(k)) ?? d} catch {return d}};
 const store = (k, v) => {try {localStorage.setItem(k, JSON.stringify(v)); return true} catch {toast('Ton navigateur refuse d’enregistrer sur cet appareil.'); return false}};
-const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const CODE = /^(?:(?:OP|ST|EB|PRB)\d{2}|P)-\d{3}$/;
+// Une carte est rangée sous son numéro. Les versions ajoutent _v2, _v3… et les DON!! commencent par DON_.
+const CODE = /^(?:(?:(?:OP|ST|EB|PRB)\d{2}|P)-\d{3}(?:_v\d+)?|P|DON_[a-z0-9-]+)$/;
+const base = k => k.replace(/_v\d+$/, ''), ver = k => k.match(/_v(\d+)$/)?.[1];
+const total = (o, c) => {let n = o[c] || 0; for (const k of VERS[c] || []) if (k !== c) n += o[k] || 0; return n};
 const clean = o => Object.fromEntries(Object.entries(o || {}).filter(([c, q]) => CODE.test(c) && Number.isInteger(q) && q > 0 && q <= 999));
 
-// Index des cartes : code → [nom anglais, nom français, couleurs, coût, catégorie, rareté, puissance, versions]
-const CARDS = await fetch('data/cards.json').then(r => r.json());
+// Index des cartes : code → [nom anglais, nom français, couleurs, coût (ou vie), catégorie, rareté, puissance, contre, types anglais, types français]
+const [CARDS, KEYS] = await Promise.all(['cards', 'empreintes'].map(f => fetch(`data/${f}.json`).then(r => r.json())));
+const VERS = {}; for (const k of new Set(KEYS)) (VERS[base(k)] ??= []).push(k);
+for (const c in VERS) VERS[c].sort((a, b) => (ver(a) || 0) - (ver(b) || 0));
+// Descriptions : code → [effet anglais, déclenchement anglais, effet français, déclenchement français, 1 si le texte français est officiel]
+let TXT = {}, FULL = null, finder = null;
 const INDEX = Object.entries(CARDS).map(([c, x]) => [c, fold(c + ' ' + x[0] + ' ' + x[1]), c.replace('-', '').toLowerCase()]);
 const COL = {Red: ['Rouge', '#e0392f'], Green: ['Vert', '#2f9e55'], Blue: ['Bleu', '#2f7fd0'], Purple: ['Violet', '#8a45b8'], Black: ['Noir', '#333'], Yellow: ['Jaune', '#f0cd2e']};
-const CAT = {Leader: 'Leader', Character: 'Personnage', Event: 'Événement', Stage: 'Lieu'};
-const name = c => CARDS[c]?.[0] || 'Carte ' + c;
+const CAT = {Leader: 'Leader', Character: 'Personnage', Event: 'Événement', Stage: 'Lieu', DON: 'Carte DON!!'};
+let lang = load('optcg-lang', 'fr');
+const name = k => {const x = CARDS[base(k)], v = ver(k); return (x ? (lang === 'fr' && x[1]) || x[0] : 'Carte ' + k) + (v ? ` (version ${v})` : '')};
+const num = k => k.startsWith('DON_') ? '' : k.replace('_', ' ');
 
 let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 60, only = false, found = [];
 let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'his', dirty = load('optcg-dirty', false);
-const pics = {};
+const pics = {}, sel = {};
+let maybe = [];
 
 let tt; function toast(t) {$('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500)}
 
 /* ---------- affichage ---------- */
-const tile = (c, need, extra = '') => {
-  const x = CARDS[c], v = own[c] || 0;
-  const info = x ? x[2].split('/').map(k => COL[k] ? `<i class="dot" style="background:${COL[k][1]}"></i>` : '').join('') + [c, CAT[x[4]], x[5], x[3] != null && x[4] !== 'Leader' ? 'coût ' + x[3] : '', x[6] ? x[6] + ' de puissance' : ''].filter(Boolean).join(', ') : c;
-  return `<article class="c ${need && v >= need ? 'ok' : ''}">${pics[c] ? `<img src="${pics[c]}" alt="${esc(name(c))}" loading="lazy">` : ''}<div class="h">${need ? `<div class="q">×${need}</div>` : ''}<div><b>${esc(name(c))}</b><span>${x?.[1] ? esc(x[1]) + '<br>' : ''}${info}</span></div></div>${ROLES[c]?.[2] ? `<p>${ROLES[c][2]}</p>` : ''}${extra}
-  <a href="https://en.onepiece-cardgame.com/cardlist/?freewords=${c}" target="_blank" rel="noopener">Voir la carte officielle</a>
-  <div class="s"><span>J’en ai</span><button data-c="${c}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Retirer une ${esc(name(c))} ${c}">−</button><output>${v}${need ? ' / ' + need : ''}</output><button data-c="${c}" data-d="1" aria-label="Ajouter une ${esc(name(c))} ${c}">+</button></div></article>`;
+// pick : 'sel' pour choisir la version affichée, 'move' pour corriger la version d'une carte scannée.
+const rich = t => esc(t).replace(/&#91;([^&]*?)&#93;|\[([^\]]*)\]/g, (m, a, b) => `<b class="k">${a ?? b}</b>`).replace(/ • /g, '<br>• ');
+const tile = (k, {need = 0, extra = '', pick = ''} = {}) => {
+  const c = base(k), x = CARDS[c], v = need ? total(own, c) : own[k] || 0, fr = lang === 'fr', t = TXT[c], vs = VERS[c] || [];
+  const other = x && (fr ? (x[1] ? x[0] : '') : x[1]), types = x && ((fr && x[9]) || x[8]);
+  const info = x ? x[2].split('/').map(k => COL[k] ? `<i class="dot" style="background:${COL[k][1]}"></i>` : '').join('') + [num(k), CAT[x[4]], x[5] === 'DON' ? '' : x[5]].filter(Boolean).join(', ') : num(k);
+  const stats = x ? [x[3] != null ? [x[4] === 'Leader' ? 'Vie' : 'Coût', x[3]] : 0, x[6] != null ? ['Puissance', x[6]] : 0, x[7] ? ['Contre', '+' + x[7]] : 0].filter(Boolean) : [];
+  const text = t && (fr ? [t[2], t[3]] : [t[0], t[1]]).filter(Boolean);
+  const chips = pick && vs.length > 1 ? `<div class="row vs" role="group" aria-label="Version">${vs.map(q => `<button data-${pick}="${k}" data-to="${q}" aria-pressed="${q === k}">${ver(q) ? 'v' + ver(q) : 'Normale'}${own[q] ? ` (${own[q]})` : ''}</button>`).join('')}</div>` : '';
+  return `<article class="c ${need && v >= need ? 'ok' : ''}">${pics[k] ? `<img src="${pics[k]}" alt="${esc(name(k))}" loading="lazy">` : ''}<div class="h">${need ? `<div class="q">×${need}</div>` : ''}<div><b>${esc(name(k))}</b><span>${other ? esc(other) + '<br>' : ''}${info}</span></div></div>
+  ${stats.length ? `<dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}${types ? `<p class="soft ty">${esc(types.replace(/\//g, ', '))}</p>` : ''}${ROLES[c]?.[2] ? `<p>${ROLES[c][2]}</p>` : ''}
+  ${text?.length ? `<details ${pick === 'move' ? 'open' : ''}><summary>Description</summary><p lang="${lang}">${text.map(rich).join('<br>')}</p>${fr && !t[4] ? '<p class="soft">Carte jamais sortie en français : traduction non officielle.</p>' : ''}</details>` : ''}${chips}${extra}
+  <div class="s"><span>J’en ai</span><button data-c="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Retirer une ${esc(name(k))} ${num(k)}">−</button><output>${v}${need ? ' / ' + need : ''}</output><button data-c="${k}" data-d="1" aria-label="Ajouter une ${esc(name(k))} ${num(k)}">+</button></div></article>`;
 };
 const search = () => {
   const q = $('find').value, w = fold(q).split(' ').filter(Boolean), tight = q.replace(/[^a-z0-9]/gi, '').toLowerCase();
   if (!w.length && !color) return [];
-  return INDEX.filter(([c, t, k]) => (!color || CARDS[c][2].includes(color)) && (!w.length || w.every(x => (' ' + t).includes(' ' + x)) || (/\d/.test(tight) && k.startsWith(tight)))).map(x => x[0]);
+  const ok = c => !color || CARDS[c][2].includes(color), hit = t => w.every(x => (' ' + t).includes(' ' + x));
+  const byName = INDEX.filter(([c, t, k]) => ok(c) && (!w.length || hit(t) || (/\d/.test(tight) && k.startsWith(tight)))).map(x => x[0]);
+  // Ensuite, les cartes dont la description ou le type contient les mots cherchés.
+  if (!FULL || w.join('').length < 4) return byName;
+  const seen = new Set(byName); return [...byName, ...FULL.filter(([c, f, e]) => !seen.has(c) && ok(c) && (hit(f) || hit(e))).map(x => x[0])];
 };
-const have = (d, o = own) => d.list.reduce((s, [c, q]) => s + Math.min(q, o[c] || 0), 0), size = d => d.list.reduce((s, x) => s + x[1], 0);
+const have = (d, o = own) => d.list.reduce((s, [c, q]) => s + Math.min(q, total(o, c)), 0), size = d => d.list.reduce((s, x) => s + x[1], 0);
 const route = () => {const h = location.hash.slice(1); return h.startsWith('deck-') && DECKS[h.slice(5)] ? ['deck', h.slice(5)] : ['scan', 'decks', 'potes'].includes(h) ? [h] : ['cartes']};
 
 function draw() {
@@ -49,18 +69,21 @@ function draw() {
   if (v !== 'scan') stopCam();
   if (v === 'cartes') {
     const r = search(), f = $('find').value.trim() || color;
-    $('res').innerHTML = r.slice(0, nRes).map(c => tile(c)).join(''); $('more').hidden = r.length <= nRes;
+    $('res').innerHTML = r.slice(0, nRes).map(c => tile(sel[c] || c, {pick: 'sel'})).join(''); $('more').hidden = r.length <= nRes;
     $('fmsg').textContent = f ? (r.length ? `${r.length} carte${r.length > 1 ? 's' : ''} trouvée${r.length > 1 ? 's' : ''}. Choisis la bonne avec +.` : 'Aucune carte trouvée. Essaie avec le nom anglais ou le numéro.') : '';
-    const m = Object.keys(own).sort(); $('mine').innerHTML = m.slice(0, nMine).map(c => tile(c)).join('') || '<p>Ta collection est vide pour l’instant.</p>'; $('moremine').hidden = m.length <= nMine;
+    const m = Object.keys(own).sort(); $('mine').innerHTML = m.slice(0, nMine).map(k => tile(k)).join('') || '<p>Ta collection est vide pour l’instant.</p>'; $('moremine').hidden = m.length <= nMine;
   }
-  if (v === 'scan') $('found').innerHTML = found.map(c => tile(c)).join('');
-  if (v === 'decks') $('dl').innerHTML = Object.entries(DECKS).sort((a, b) => have(b[1]) / size(b[1]) - have(a[1]) / size(a[1])).map(([i, d]) => {const h = have(d), s = size(d); return `<div class="d"><div><h3>${esc(d.name)}</h3><p class="tag">${esc(d.tag)}</p><p>${esc(d.why)}</p></div><div><p class="n">${h === s ? 'Complet !' : `Il te manque ${s - h} carte${s - h > 1 ? 's' : ''} sur ${s}`}${own[d.leader] ? '' : ', et le leader'}</p><div class="bar"><i style="width:${100 * h / s}%"></i></div></div><a class="btn go" href="#deck-${i}">Voir le deck</a></div>`}).join('');
+  if (v === 'scan') {
+    $('found').innerHTML = found.map(k => tile(k, {pick: 'move'})).join('');
+    $('maybe').hidden = !maybe.length; $('maybe').innerHTML = maybe.length ? `<h3>Est-ce l’une de ces cartes ?</h3><div class="grid">${maybe.map(k => `<button class="mb" data-yes="${k}">${pics[k] ? `<img src="${pics[k]}" alt="">` : ''}<span><b>${esc(name(base(k)))}</b><br>${num(base(k))}</span></button>`).join('')}</div><button data-yes="">Aucune</button>` : '';
+  }
+  if (v === 'decks') $('dl').innerHTML = Object.entries(DECKS).sort((a, b) => have(b[1]) / size(b[1]) - have(a[1]) / size(a[1])).map(([i, d]) => {const h = have(d), s = size(d); return `<div class="d"><div><h3>${esc(d.name)}</h3><p class="tag">${esc(d.tag)}</p><p>${esc(d.why)}</p></div><div><p class="n">${h === s ? 'Complet !' : `Il te manque ${s - h} carte${s - h > 1 ? 's' : ''} sur ${s}`}${total(own, d.leader) ? '' : ', et le leader'}</p><div class="bar"><i style="width:${100 * h / s}%"></i></div></div><a class="btn go" href="#deck-${i}">Voir le deck</a></div>`}).join('');
   if (v === 'deck') {
     const d = DECKS[id], h = have(d), s = size(d);
     $('dh').innerHTML = `<h2>${esc(d.name)}</h2><p class="tag">${esc(d.tag)}</p><p>${esc(d.why)}</p><p class="n" style="margin-top:12px">Tu as ${h} cartes sur ${s}.</p><div class="bar"><i style="width:${100 * h / s}%"></i></div>`;
     $('only').setAttribute('aria-pressed', only); $('only').textContent = only ? 'Voir toutes les cartes' : 'Voir seulement les manquantes';
-    const lend = (c, q) => {const l = people().filter(p => (p.cards[c] || 0) > 0); return (own[c] || 0) < q && l.length ? `<p class="tag">${l.map(p => `${esc(p.pseudo)} en a ${p.cards[c]}`).join(', ')}</p>` : ''};
-    $('dg').innerHTML = [[d.leader, 1], ...d.list].filter(([c, q]) => !only || (own[c] || 0) < q).map(([c, q]) => tile(c, q, lend(c, q))).join('') || '<p>Rien ne manque.</p>';
+    const lend = (c, q) => {const l = people().filter(p => total(p.cards, c) > 0); return total(own, c) < q && l.length ? `<p class="tag">${l.map(p => `${esc(p.pseudo)} en a ${total(p.cards, c)}`).join(', ')}</p>` : ''};
+    $('dg').innerHTML = [[d.leader, 1], ...d.list].filter(([c, q]) => !only || total(own, c) < q).map(([c, q]) => tile(c, {need: q, extra: lend(c, q)})).join('') || '<p>Rien ne manque.</p>';
   }
   if (v === 'potes') drawPotes();
 }
@@ -70,8 +93,18 @@ function commit() {store('optcg-cards', own); if (team) {dirty = true; store('op
 function change(f) {past.push({...own}); if (past.length > 40) past.shift(); f(); own = clean(own); commit(); draw()}
 const addAll = o => change(() => {for (const c in o) own[c] = Math.min(999, (own[c] || 0) + o[c])});
 document.addEventListener('click', e => {
+  const w = e.target.closest('[data-sel],[data-move],[data-yes]');
+  if (w) {
+    const {sel: a, move, to, yes} = w.dataset;
+    if (a) {sel[base(a)] = to; draw()}
+    else if (move && to !== move) {found = [...new Set(found.map(x => x === move ? to : x))]; const n = Math.min(own[move] || 0, scanned[move] || 1); scanned[to] = n; change(() => {own[move] = (own[move] || 0) - n; own[to] = (own[to] || 0) + n}); toast(`Corrigé : ${name(to)}.`)}
+    else if (yes !== undefined) {maybe = []; if (yes) accept(base(yes), yes, null); else draw()}
+    return;
+  }
   const b = e.target.closest('[data-c]'); if (!b) return;
-  const {c, d} = b.dataset, g = b.closest('.grid').id; change(() => own[c] = (own[c] || 0) + +d);
+  const {c, d} = b.dataset, g = b.closest('.grid').id;
+  // Dans un deck, le total compte toutes les versions : on retire d'abord celle qu'on possède.
+  change(() => {const k = +d < 0 && !own[c] ? (VERS[c] || []).find(q => own[q]) || c : c; own[k] = (own[k] || 0) + +d});
   document.querySelector(`#${g} [data-c="${c}"][data-d="${d}"]`)?.focus({preventScroll: true});
 });
 $('undo').onclick = () => {own = past.pop(); commit(); draw(); toast('Dernière modification annulée.')};
@@ -79,22 +112,25 @@ $('find').oninput = () => {nRes = 24; draw()};
 $('more').onclick = () => {nRes += 48; draw()}; $('moremine').onclick = () => {nMine += 120; draw()};
 $('colors').innerHTML = Object.entries(COL).map(([k, [n, h]]) => `<button data-k="${k}" aria-pressed="false"><i class="dot" style="background:${h}"></i>${n}</button>`).join('');
 $('colors').onclick = e => {const b = e.target.closest('[data-k]'); if (!b) return; color = color === b.dataset.k ? '' : b.dataset.k; for (const x of $('colors').children) x.setAttribute('aria-pressed', x.dataset.k === color); nRes = 24; draw()};
+for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => {lang = b.dataset.lang; store('optcg-lang', lang); showLang(); draw()};
+function showLang() {for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang)}
+showLang();
 const RX = '(?:(?:OP|ST|EB|PRB)\\s?\\d{2}[\\s-]?\\d{3}|P-\\d{3})';
 const norm = c => {c = c.toUpperCase().replace(/\s/g, ''); return /^P-/.test(c) ? c : c.replace(/^([A-Z]+\d\d)-?/, '$1-')};
 function parse(t) {
   const out = {};
   for (const l of t.split(/[\n,;]+/)) {
-    const m = [...l.matchAll(new RegExp(`(?:(\\d{1,3})\\s*[x×]?\\s*)?(?<![A-WYZ])(${RX})(?!\\d)(?:\\s*[x×]\\s*(\\d{1,3}))?`, 'gi'))];
-    for (const x of m) {let q = +(x[1] || x[3] || 0); if (!q && m.length === 1) q = +(l.match(/^\s*(\d{1,3})\s*[x×]?\s/i)?.[1] || 0); const c = norm(x[2]); out[c] = (out[c] || 0) + (q || 1)}
+    const m = [...l.matchAll(new RegExp(`(?:(\\d{1,3})\\s*[x×]?\\s*)?(?<![A-WYZ])(${RX})(?!\\d)(?:[ _]v(\\d+))?(?:\\s*[x×]\\s*(\\d{1,3}))?`, 'gi'))];
+    for (const x of m) {let q = +(x[1] || x[4] || 0); if (!q && m.length === 1) q = +(l.match(/^\s*(\d{1,3})\s*[x×]?\s/i)?.[1] || 0); const c = norm(x[2]) + (x[3] > 1 ? '_v' + x[3] : ''); out[c] = (out[c] || 0) + (q || 1)}
   }
   return out;
 }
 $('add').onclick = () => {const p = parse($('txt').value), n = Object.values(p).reduce((a, b) => a + b, 0); if (!n) return toast('Aucun numéro reconnu, comme OP17-094.'); addAll(p); $('txt').value = ''; toast(`${n} carte${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}.`)};
 $('st').onclick = () => {addAll(Object.fromEntries(STARTER)); toast('Starter ST-34 ajouté : 50 cartes et le leader.')};
 const copy = async (b, t) => {const o = b.textContent; try {await navigator.clipboard.writeText(t); b.textContent = 'Copié'} catch {b.textContent = 'Copie refusée'} setTimeout(() => b.textContent = o, 1600)};
-$('exp').onclick = e => copy(e.target, Object.keys(own).sort().map(c => `${own[c]}x ${name(c)} ${c}`).join('\n') || 'Collection vide');
+$('exp').onclick = e => copy(e.target, Object.keys(own).sort().map(c => `${own[c]}x ${name(c)} ${num(c)}`.trim()).join('\n') || 'Collection vide');
 $('only').onclick = () => {only = !only; draw()};
-$('cm').onclick = e => {const d = DECKS[route()[1]]; copy(e.target, [[d.leader, 1], ...d.list].filter(([c, q]) => (own[c] || 0) < q).map(([c, q]) => `${q - (own[c] || 0)}x ${name(c)} ${c}`).join('\n') || 'Rien ne manque')};
+$('cm').onclick = e => {const d = DECKS[route()[1]]; copy(e.target, [[d.leader, 1], ...d.list].filter(([c, q]) => total(own, c) < q).map(([c, q]) => `${q - total(own, c)}x ${name(c)} ${c}`).join('\n') || 'Rien ne manque')};
 $('cd').onclick = e => {const d = DECKS[route()[1]]; copy(e.target, [[d.leader, 1], ...d.list].map(([c, q]) => `${q}x${c}`).join('\n'))};
 
 /* ---------- images personnelles (restent sur l'appareil) ---------- */
@@ -111,10 +147,17 @@ async function unzip(file) {
   return out;
 }
 const put = (c, b) => {if (pics[c]) URL.revokeObjectURL(pics[c]); pics[c] = URL.createObjectURL(b)};
+const slug = s => s.normalize('NFD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// « OP01-016 Nami v3.webp » → OP01-016_v3, « DON!! Kyros.webp » → DON_kyros
+function keyOf(file) {
+  const f = file.split('/').pop().replace(/\.\w+$/, ''); if (/^DON!!/.test(f)) return 'DON_' + slug(f.slice(5)); if (/^P /.test(f)) return 'P';
+  const m = f.match(new RegExp(RX, 'i')), v = f.match(/ v(\d+)$/); return m && norm(m[0]) + (v ? '_v' + v[1] : '');
+}
 async function images(l) {
   const got = new Map(); $('imsg').textContent = 'Je place tes images…';
-  for (const f of l) try {for (const [n, b] of /\.zip$/i.test(f.name) ? await unzip(f) : [[f.name, f]]) {const m = n.split('/').pop().match(new RegExp(RX, 'i')); if (m) got.set(norm(m[0]), b)}} catch {}
-  got.forEach((b, c) => put(c, b)); let kept = true; if (got.size) try {await idb(s => {got.forEach((b, c) => s.put(b, c))})} catch {kept = false}
+  for (const f of l) try {for (const [n, b] of /\.zip$/i.test(f.name) ? await unzip(f) : [[f.name, f]]) {const k = keyOf(n); if (k) got.set(k, b)}} catch {}
+  got.forEach((b, c) => put(c, b)); let kept = true; const all = [...got];
+  try {for (let i = 0; i < all.length; i += 250) {await idb(s => {for (const [c, b] of all.slice(i, i + 250)) s.put(b, c)}); if (all.length > 250) $('imsg').textContent = `J’enregistre tes images : ${Math.min(i + 250, all.length)} sur ${all.length}…`}} catch {kept = false}
   $('imsg').textContent = got.size ? `${got.size} images placées, ${Object.keys(pics).length} au total.${kept ? '' : ' Cet appareil ne pourra pas les garder.'}` : 'Aucune image reconnue : le numéro de la carte doit être dans le nom du fichier.'; draw();
 }
 $('files').onchange = e => {const l = [...e.target.files]; e.target.value = ''; if (l.length) images(l)};
@@ -131,7 +174,42 @@ async function keep(c, src, [x, y, w, h]) {
   const b = await new Promise(ok => k.toBlob(ok, 'image/jpeg', .85)); if (!b || pics[c]) return;
   put(c, b); draw(); try {await idb(s => {s.put(b, c)})} catch {}
 }
-function hit(c) {found = [c, ...found.filter(x => x !== c)].slice(0, 12); navigator.vibrate?.(60); addAll({[c]: 1}); $('smsg').textContent = `${name(c)} (${c}) ajoutée, tu en as ${own[c]}. Passe à la suivante.`}
+// n : nombre total d'exemplaires possédés, saisi après le scan. Il remplace l'ancien nombre.
+const scanned = {};
+function hit(k, n) {maybe = []; found = [k, ...found.filter(x => x !== k)].slice(0, 12); scanned[k] = n; change(() => {own[k] = n}); $('smsg').textContent = `${name(k)}${num(k) ? ` (${num(k)})` : ''} enregistrée : tu en as ${n}. Passe à la suivante.`}
+async function askCount(k, shot) {
+  const R = await ready(), box = $('pick'), had = own[k] || 0; let n = had || 1; maybe = []; draw(); $('smsg').textContent = 'Combien en as-tu ?'; navigator.vibrate?.(60);
+  box.innerHTML = `<h2 id="pt">Combien en as-tu ?</h2><div class="qc"><img src="${pics[k] || shot?.toDataURL('image/jpeg', .7) || R.thumb(k)}" alt=""><div><b>${esc(name(k))}</b><br>${num(k)}<p class="soft">${had ? `Tu en avais noté ${had}. ` : ''}Compte tous tes exemplaires${(VERS[base(k)] || []).length > 1 ? ' de cette version' : ''}.</p></div></div>
+  <div class="qn"><button data-q="-1" aria-label="Un de moins">−</button><input id="qi" type="number" inputmode="numeric" min="1" max="99" value="${n}" aria-label="Nombre d’exemplaires"><button data-q="1" aria-label="Un de plus">+</button></div>
+  <div class="qs">${[1, 2, 3, 4].map(x => `<button data-n="${x}">${x}</button>`).join('')}</div><button class="go" data-ok>Enregistrer</button><button class="no" data-no>Ne pas ajouter</button>`;
+  return new Promise(ok => {
+    let out = null; const i = $('qi'), clean = v => Math.max(1, Math.min(99, Math.round(+v) || 1)), show = v => {n = clean(v); i.value = n; box.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === n))}; show(n);
+    i.oninput = () => {if (i.value) {n = clean(i.value); box.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === n))}}; i.onfocus = () => i.select(); i.onblur = () => show(i.value);
+    i.onkeydown = e => {if (e.key === 'Enter') {e.preventDefault(); show(i.value); out = n; box.close()}};
+    box.onclick = e => {const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.q) show(n + +d.q); else if (d.n) show(d.n); else {if ('ok' in d) {show(i.value); out = n} box.close()}};
+    box.onclose = () => {box.innerHTML = ''; ok(out)}; box.showModal(); box.querySelector('[data-ok]').focus({preventScroll: true}); box.scrollTop = 0;
+  });
+}
+// Une carte qui existe en plusieurs versions n'est ajoutée qu'après avoir choisi la bonne. Renvoie la version, ou null.
+function snap(src, [x, y, w, h]) {const c = document.createElement('canvas'); c.width = 500; c.height = Math.round(500 * h / w); c.getContext('2d').drawImage(src, x, y, w, h, 0, 0, c.width, c.height); return c}
+async function chooseVersion(code, likely) {
+  const l = VERS[code] || [code]; if (l.length < 2) return l[0];
+  const R = await ready(), box = $('pick'); maybe = []; draw(); $('smsg').textContent = 'Choisis ta version.'; navigator.vibrate?.(60);
+  const blur = l.some(k => !pics[k]);
+  box.innerHTML = `<h2 id="pt">${esc(name(code))}, ${num(code)}</h2><p>Cette carte existe en ${l.length} versions. Touche la tienne, je te demande ensuite combien tu en as.</p>${blur ? '<p class="soft">Les aperçus flous montrent les couleurs de la carte. Pour voir les vraies images, importe-les dans « Mes cartes ».</p>' : ''}
+  <div class="vg">${l.map(k => `<button value="${k}" ${k === likely ? 'class="like"' : ''}><img src="${pics[k] || R.thumb(k)}" alt=""><b>${ver(k) ? 'Version ' + ver(k) : 'Normale'}</b><span>${[k === likely && 'La plus ressemblante', own[k] && `Tu en as ${own[k]}`].filter(Boolean).join('<br>')}</span></button>`).join('')}</div><button value="" class="no">Ne pas ajouter</button>`;
+  return new Promise(ok => {
+    let out = null; box.onclick = e => {const b = e.target.closest('button'); if (b) {out = b.value || null; box.close()}};
+    box.onclose = () => {box.innerHTML = ''; ok(out)}; box.showModal(); box.scrollTop = 0;
+  });
+}
+async function accept(code, likely, shot) {
+  const k = await chooseVersion(code, likely);
+  const n = k && await askCount(k, shot);
+  if (!n) {$('smsg').textContent = 'Carte non ajoutée. Passe à la suivante.'; return}
+  if (shot) keep(k, shot, [0, 0, shot.width, shot.height]); hit(k, n);
+}
+const suggest = r => {maybe = [r.key, ...r.others.map(x => x.key)].filter(k => CARDS[base(k)]).slice(0, 5); draw()};
 $('on').onclick = async () => {
   if (stream) return stopCam(), $('smsg').textContent = '';
   if (!navigator.mediaDevices?.getUserMedia) {$('smsg').textContent = 'La caméra n’est pas disponible ici. Utilise le bouton photo.'; return}
@@ -139,25 +217,36 @@ $('on').onclick = async () => {
   try {
     const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1440}}, audio: false});
     if (id !== run) return s.getTracks().forEach(t => t.stop());
-    stream = s; $('vid').srcObject = s; await $('vid').play(); $('on').textContent = 'Fermer la caméra'; $('smsg').textContent = 'Je prépare la lecture…';
+    stream = s; $('vid').srcObject = s; await $('vid').play(); $('on').textContent = 'Fermer la caméra'; $('smsg').textContent = 'Je prépare la reconnaissance…';
   } catch {if (id === run) $('smsg').textContent = 'Je n’ai pas accès à la caméra. Autorise-la dans ton navigateur, ou utilise le bouton photo.'; return}
-  // Deux lectures identiques valident une carte ; elle n'est recomptée qu'après avoir quitté le cadre.
-  let last = '', done = '', none = 0;
+  try {await ready(); await texts()} catch {if (id === run) {$('smsg').textContent = 'La reconnaissance n’a pas pu démarrer. Vérifie ta connexion et recharge la page.'; stopCam()} return}
+  if (id !== run) return; $('smsg').textContent = 'Place une carte dans le cadre.';
+  // Deux images d'accord valident une carte ; elle n'est recomptée qu'après avoir quitté le cadre.
+  let last = '', done = '', gone = 0, doubt = 0;
   while (id === run) {
     const v = $('vid'); if (!v.videoWidth) {await new Promise(r => setTimeout(r, 200)); continue}
-    const W = v.clientWidth, H = v.clientHeight, k = Math.max(W / v.videoWidth, H / v.videoHeight), f = $('frame').getBoundingClientRect(), r = v.getBoundingClientRect();
-    const box = [(f.left - r.left + (v.videoWidth * k - W) / 2) / k, (f.top - r.top + (v.videoHeight * k - H) / 2) / k, f.width / k, f.height / k];
-    let c = null; try {c = await readCode(v, box, CARDS)} catch {if (id === run) {$('smsg').textContent = 'La lecture n’a pas pu démarrer. Recharge la page.'; stopCam()} return}
+    const W = v.clientWidth, H = v.clientHeight, k = Math.max(W / v.videoWidth, H / v.videoHeight), f = $('frame').getBoundingClientRect(), q = v.getBoundingClientRect();
+    const box = [(f.left - q.left + (v.videoWidth * k - W) / 2) / k, (f.top - q.top + (v.videoHeight * k - H) / 2) / k, f.width / k, f.height / k];
+    // La lecture du texte est plus lente : on fige l'image et on ne la lance qu'après plusieurs hésitations.
+    const deep = doubt === 4; let src = v; if (deep) {src = document.createElement('canvas'); src.width = v.videoWidth; src.height = v.videoHeight; src.getContext('2d').drawImage(v, 0, 0); $('smsg').textContent = 'Je lis le texte de la carte, ne bouge pas…'}
+    let r = null; try {r = await readCard(src, {cards: CARDS, search: finder, box, deep})} catch (e) {console.warn(e)}
     if (id !== run) return;
-    if (!c) {last = ''; if (++none > 6) done = ''; if (!done && none === 1 && !found.length) $('smsg').textContent = 'Je cherche le numéro…'}
-    else {none = 0; if (c === last && c !== done) {done = c; keep(c, v, box); hit(c)} last = c}
-    await new Promise(r => setTimeout(r, 120));
+    if (r?.sure && r.code !== done) {
+      gone = 0; if (r.by !== 'image' || r.code === last) {done = r.code; doubt = 0; last = ''; await accept(r.code, r.guess ? r.key : null, snap(src, r.box)); if (id !== run) return} else last = r.code;
+    } else if (r?.sure) {gone = 0; doubt = 0}
+    else {
+      last = ''; if (r?.code !== done && ++gone > 4) done = '';
+      if (r && r.score > .8 && r.code !== done) {if (deep) {suggest(r); $('smsg').textContent = 'J’hésite. Choisis la bonne carte, ou bouge un peu pour éviter les reflets.'; doubt = -14} else doubt++} else if (doubt > 0) doubt = 0;
+    }
+    await new Promise(r => setTimeout(r, 60));
   }
 };
 $('photo').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return; stopCam(); $('smsg').textContent = 'Je lis la photo…';
-  try {const i = await createImageBitmap(f), c = await readCode(i, null, CARDS); c ? (keep(c, i, [0, 0, i.width, i.height]), hit(c)) : $('smsg').textContent = 'Je n’ai pas réussi à lire le numéro. Reprends la photo bien droite, avec la carte qui remplit l’image, ou cherche-la par son nom.'}
-  catch {$('smsg').textContent = 'Cette photo n’a pas pu être lue.'}
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; stopCam(); maybe = []; draw(); $('smsg').textContent = 'Je regarde la photo…';
+  try {
+    const i = await createImageBitmap(f, {imageOrientation: 'from-image'}); await ready(); await texts(); const r = await readCard(i, {cards: CARDS, search: finder});
+    if (r.sure) await accept(r.code, r.guess ? r.key : null, snap(i, r.box)); else {suggest(r); $('smsg').textContent = 'Je ne suis pas sûr. Choisis la bonne carte, ou reprends la photo bien droite et sans reflet.'}
+  } catch (x) {console.warn(x); $('smsg').textContent = 'Cette photo n’a pas pu être lue.'}
 };
 document.addEventListener('visibilitychange', () => {if (document.hidden) stopCam()});
 
@@ -211,9 +300,14 @@ function drawPotes() {
   $('cmp').innerHTML = `<div class="row" role="group" aria-label="Choisir un pote">${l.map(x => `<button data-p="${esc(x.id)}" aria-pressed="${x.id === target}">${esc(x.pseudo)}</button>`).join('')}</div>
   <h3 style="margin:20px 0 10px">Toi et ${esc(p.pseudo)}</h3>${p.link ? `<p class="soft">Cartes reçues par lien le ${new Date(p.at).toLocaleDateString('fr-FR')}. <button data-x="${esc(p.link)}">Retirer</button></p>` : ''}
   <div class="row" style="margin:10px 0">${Object.entries(V).map(([k, [t, x]]) => `<button data-v="${k}" aria-pressed="${k === view3}">${esc(t)} (${x.length})</button>`).join('')}</div>${view3 === 'swap' ? '<p class="soft">Cartes que l’un a en plus de 4 exemplaires et qui manquent à l’autre.</p>' : ''}
-  <div>${V[view3][1].slice(0, 300).map(c => `<div class="m"><b>${esc(name(c))} <span class="soft">${c}</span></b><span>Toi ${A(c)}</span><span>${esc(p.pseudo)} ${B(c)}</span></div>`).join('') || '<p>Aucune carte ici.</p>'}</div>`;
+  <div>${V[view3][1].slice(0, 300).map(c => `<div class="m"><b>${esc(name(c))} <span class="soft">${num(c)}</span></b><span>Toi ${A(c)}</span><span>${esc(p.pseudo)} ${B(c)}</span></div>`).join('') || '<p>Aucune carte ici.</p>'}</div>`;
 }
 $('cmp').onclick = e => {const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) target = b.dataset.p; if (b.dataset.v) view3 = b.dataset.v; if (b.dataset.x) {delete friends[b.dataset.x]; store('optcg-friends', friends)} draw()};
 
+// Descriptions, chargées après l'affichage. Elles servent aussi à la recherche et au scanner.
+let loading; const texts = () => loading ??= fetch('data/textes.json').then(r => r.json()).then(j => {
+  TXT = j; finder = textIndex(CARDS, TXT); FULL = Object.keys(CARDS).map(c => {const t = TXT[c] || [], x = CARDS[c]; return [c, fold(`${t[2] || ''} ${t[3] || ''} ${x[9] || x[8]}`), fold(`${t[0] || ''} ${t[1] || ''} ${x[8]}`)]}); draw();
+}).catch(e => {loading = null; throw e});
 addEventListener('hashchange', async () => {await readLink(); draw(); scrollTo(0, 0)});
 await readLink(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
+texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));

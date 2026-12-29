@@ -8,25 +8,26 @@
 <nav aria-label="Vues"><a href="#cartes">Mes cartes</a><a href="#scan">Scanner</a><a href="#decks">Decks</a><a href="#potes">Potes</a></nav>
 <main class="in">
 <section id="v-cartes">
- <label class="lb" for="find">Ajouter une carte par nom ou par numéro</label>
- <input id="find" type="search" placeholder="Luffy, Kaido, OP17-094…" autocomplete="off">
+ <label class="lb" for="find">Chercher une carte par nom, numéro ou description</label>
+ <input id="find" type="search" placeholder="Baggy, Loki, OP17-094, bloqueur…" autocomplete="off">
+ <div class="row chips" role="group" aria-label="Langue des cartes"><button data-lang="fr">Français</button><button data-lang="en">English</button></div>
  <div class="row chips" id="colors" role="group" aria-label="Couleur"></div>
  <p id="fmsg" class="soft" aria-live="polite"></p><div class="grid" id="res"></div><button id="more" hidden>Voir plus de cartes</button>
  <details><summary>Ajouter une liste, mon starter ou mes images</summary><div class="two">
   <div class="box"><label class="lb" for="txt">Une carte par ligne</label><textarea id="txt" rows="5" placeholder="4x OP17-094&#10;2x OP17-081"></textarea><div class="row"><button class="go" id="add">Ajouter la liste</button><button id="st">J’ai le starter ST-34</button></div></div>
-  <div class="box" id="drop"><h3>Tes images</h3><p id="imsg" aria-live="polite">Ajoute tes fichiers .zip ou tes images : chacune se place grâce au numéro dans son nom. Elles restent sur cet appareil.</p><label class="btn go">Choisir des images<input type="file" id="files" multiple accept=".zip,image/*"></label></div></div></details>
+  <div class="box" id="drop"><h3>Tes images</h3><p id="imsg" aria-live="polite">Ajoute tes fichiers .zip ou tes images : chacune se place grâce au numéro dans son nom, versions et DON!! compris. Elles restent sur cet appareil. Un gros fichier passe mieux depuis un ordinateur.</p><label class="btn go">Choisir des images<input type="file" id="files" multiple accept=".zip,image/*"></label></div></div></details>
  <div class="row head"><h2>Ma collection</h2><button id="exp">Copier la liste</button><button id="undo" disabled>Annuler</button></div>
  <div class="grid" id="mine"></div><button id="moremine" hidden>Voir plus de cartes</button>
 </section>
-<section id="v-scan" hidden><h2>Scanner une carte</h2><p class="soft">Place la carte dans le cadre, bien éclairée. Je lis le numéro en bas à droite. La photo devient l’image de ta carte et reste sur cet appareil.</p>
- <div id="cam"><video id="vid" playsinline muted></video><div id="frame"><i></i></div></div>
+<section id="v-scan" hidden><h2>Scanner une carte</h2><p class="soft">Place la carte dans le cadre, sans reflet. Je reconnais l’illustration, en français comme en anglais, et je lis le texte si j’hésite. Tout reste sur cet appareil.</p>
+ <div id="cam"><video id="vid" playsinline muted></video><div id="frame"></div><p id="smsg" aria-live="assertive"></p></div>
  <div class="row"><button class="go" id="on">Ouvrir la caméra</button><label class="btn">Prendre ou choisir une photo<input type="file" id="photo" accept="image/*" capture="environment"></label></div>
- <p id="smsg" aria-live="assertive"></p><div class="grid" id="found"></div></section>
+ <div id="maybe" class="box" hidden></div><div class="grid" id="found"></div><dialog id="pick" aria-labelledby="pt"></dialog></section>
 <section id="v-decks" hidden><h2>Les decks les plus proches de ta collection</h2><p class="soft">Chaque deck est compté seul. Le leader n’est pas dans les 50 cartes.</p><div id="dl"></div></section>
 <section id="v-deck" hidden><a class="btn" href="#decks">Retour aux decks</a><div id="dh"></div><div class="row"><button class="go" id="cm">Copier ce qu’il me manque</button><button id="cd">Copier le deck pour OPlayTCG</button><button id="only" aria-pressed="false">Voir seulement les manquantes</button></div><div class="grid" id="dg"></div></section>
 <section id="v-potes" hidden><h2>Comparer avec tes potes</h2><div id="grp"></div>
  <div class="box"><h3>Comparer par lien</h3><p>Envoie ton lien à un pote. En l’ouvrant, il voit tes cartes d’aujourd’hui et peut les comparer aux siennes.</p><label class="lb" for="me">Ton pseudo</label><input id="me" maxlength="24" autocomplete="nickname"><div class="row"><button class="go" id="share">Partager mon lien</button></div><p id="shmsg" aria-live="polite"></p></div>
  <div id="cmp"></div></section>
 </main><div id="toast" role="status" hidden></div>
-<footer class="in soft">Projet de fans, sans lien avec Bandai. Noms des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
+<footer class="in soft">Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
 <script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js"></script></body></html>
