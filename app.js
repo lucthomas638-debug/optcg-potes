@@ -28,6 +28,23 @@ const num = k => k.startsWith('DON_') ? '' : k.replace('_', ' ');
 let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 60, only = false, found = [];
 let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'his', dirty = load('optcg-dirty', false);
 const pics = {}, sel = {};
+// Vraies images rangées en paquets (data/images.json + img/*.webp, des WebP à plusieurs images), chargées seulement quand la carte est à l'écran.
+let IMG = {}; const real = {}, packs = {};
+const one = (b, o, l) => {
+  const d = new Uint8Array(b, o, l), a = d[0] === 65, h = new Uint8Array(a ? 30 : 12), v = new DataView(h.buffer), put = (t, i) => {for (const c of t) h[i++] = c.charCodeAt(0)};
+  put('RIFF', 0); v.setUint32(4, h.length - 8 + l, true); put('WEBP', 8);
+  if (a) {put('VP8X', 12); v.setUint32(16, 10, true); h[20] = 16; h.set(new Uint8Array(b, o - 10, 6), 24)} // image avec transparence
+  return new Blob([h, d], {type: 'image/webp'});
+};
+const loadPack = n => packs[n] ??= fetch(`img/${String(n).padStart(3, '0')}.webp`).then(r => {if (!r.ok) throw Error(r.status); return r.arrayBuffer()}).then(b => {for (const k in IMG) if (IMG[k][0] === n) real[k] = URL.createObjectURL(one(b, IMG[k][1], IMG[k][2]))}).catch(e => {delete packs[n]; throw e});
+const VIDE = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="63" height="88"/%3E';
+const has = k => !!(real[k] || IMG[k] || pics[k]);
+// Balise image : la vraie image si elle existe, sinon celle de l'appareil, sinon l'aperçu de secours.
+const pic = (k, alt = '', spare = '') => {const u = real[k] || (IMG[k] ? '' : pics[k] || spare); return u ? `<img src="${u}" alt="${esc(alt)}">` : IMG[k] ? `<img src='${VIDE}' class="wait" data-img="${k}" alt="${esc(alt)}">` : ''};
+const seer = new IntersectionObserver(l => {for (const e of l) if (e.isIntersecting) {seer.unobserve(e.target); fill(e.target)}}, {rootMargin: '400px'});
+async function fill(i, again = 2) {const k = i.dataset.img; try {await loadPack(IMG[k][0]); i.src = real[k]; i.classList.remove('wait')} catch {if (again) setTimeout(() => i.isConnected && fill(i, again - 1), 1500); else if (pics[k]) i.src = pics[k]}}
+new MutationObserver(l => {for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1) for (const i of n.matches('[data-img]') ? [n] : n.querySelectorAll('[data-img]')) seer.observe(i)}).observe(document.body, {childList: true, subtree: true});
+fetch('data/images.json').then(r => r.ok ? r.json() : {}).then(j => {IMG = j; draw()}).catch(() => {});
 let maybe = [];
 
 let tt; function toast(t) {$('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500)}
@@ -42,7 +59,7 @@ const tile = (k, {need = 0, extra = '', pick = ''} = {}) => {
   const stats = x ? [x[3] != null ? [x[4] === 'Leader' ? 'Vie' : 'Coût', x[3]] : 0, x[6] != null ? ['Puissance', x[6]] : 0, x[7] ? ['Contre', '+' + x[7]] : 0].filter(Boolean) : [];
   const text = t && (fr ? [t[2], t[3]] : [t[0], t[1]]).filter(Boolean);
   const chips = pick && vs.length > 1 ? `<div class="row vs" role="group" aria-label="Version">${vs.map(q => `<button data-${pick}="${k}" data-to="${q}" aria-pressed="${q === k}">${ver(q) ? 'v' + ver(q) : 'Normale'}${own[q] ? ` (${own[q]})` : ''}</button>`).join('')}</div>` : '';
-  return `<article class="c ${need && v >= need ? 'ok' : ''}">${pics[k] ? `<img src="${pics[k]}" alt="${esc(name(k))}" loading="lazy">` : ''}<div class="h">${need ? `<div class="q">×${need}</div>` : ''}<div><b>${esc(name(k))}</b><span>${other ? esc(other) + '<br>' : ''}${info}</span></div></div>
+  return `<article class="c ${need && v >= need ? 'ok' : ''}">${pic(k, name(k))}<div class="h">${need ? `<div class="q">×${need}</div>` : ''}<div><b>${esc(name(k))}</b><span>${other ? esc(other) + '<br>' : ''}${info}</span></div></div>
   ${stats.length ? `<dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}${types ? `<p class="soft ty">${esc(types.replace(/\//g, ', '))}</p>` : ''}${ROLES[c]?.[2] ? `<p>${ROLES[c][2]}</p>` : ''}
   ${text?.length ? `<details ${pick === 'move' ? 'open' : ''}><summary>Description</summary><p lang="${lang}">${text.map(rich).join('<br>')}</p>${fr && !t[4] ? '<p class="soft">Carte jamais sortie en français : traduction non officielle.</p>' : ''}</details>` : ''}${chips}${extra}
   <div class="s"><span>J’en ai</span><button data-c="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Retirer une ${esc(name(k))} ${num(k)}">−</button><output>${v}${need ? ' / ' + need : ''}</output><button data-c="${k}" data-d="1" aria-label="Ajouter une ${esc(name(k))} ${num(k)}">+</button></div></article>`;
@@ -75,7 +92,7 @@ function draw() {
   }
   if (v === 'scan') {
     $('found').innerHTML = found.map(k => tile(k, {pick: 'move'})).join('');
-    $('maybe').hidden = !maybe.length; $('maybe').innerHTML = maybe.length ? `<h3>Est-ce l’une de ces cartes ?</h3><div class="grid">${maybe.map(k => `<button class="mb" data-yes="${k}">${pics[k] ? `<img src="${pics[k]}" alt="">` : ''}<span><b>${esc(name(base(k)))}</b><br>${num(base(k))}</span></button>`).join('')}</div><button data-yes="">Aucune</button>` : '';
+    $('maybe').hidden = !maybe.length; $('maybe').innerHTML = maybe.length ? `<h3>Est-ce l’une de ces cartes ?</h3><div class="grid">${maybe.map(k => `<button class="mb" data-yes="${k}">${pic(k)}<span><b>${esc(name(base(k)))}</b><br>${num(base(k))}</span></button>`).join('')}</div><button data-yes="">Aucune</button>` : '';
   }
   if (v === 'decks') $('dl').innerHTML = Object.entries(DECKS).sort((a, b) => have(b[1]) / size(b[1]) - have(a[1]) / size(a[1])).map(([i, d]) => {const h = have(d), s = size(d); return `<div class="d"><div><h3>${esc(d.name)}</h3><p class="tag">${esc(d.tag)}</p><p>${esc(d.why)}</p></div><div><p class="n">${h === s ? 'Complet !' : `Il te manque ${s - h} carte${s - h > 1 ? 's' : ''} sur ${s}`}${total(own, d.leader) ? '' : ', et le leader'}</p><div class="bar"><i style="width:${100 * h / s}%"></i></div></div><a class="btn go" href="#deck-${i}">Voir le deck</a></div>`}).join('');
   if (v === 'deck') {
@@ -188,7 +205,7 @@ let stream = null, run = 0;
 function stopCam() {run++; if (!stream) return; stream.getTracks().forEach(t => t.stop()); stream = null; $('vid').srcObject = null; $('on').textContent = 'Ouvrir la caméra'}
 // Garde la photo de la carte scannée comme image, si elle n'en a pas déjà une. Elle reste sur l'appareil.
 async function keep(c, src, [x, y, w, h]) {
-  if (pics[c]) return;
+  if (has(c)) return;
   const k = document.createElement('canvas'); k.width = Math.min(600, Math.round(w)); k.height = Math.round(k.width * h / w); k.getContext('2d').drawImage(src, x, y, w, h, 0, 0, k.width, k.height);
   const b = await new Promise(ok => k.toBlob(ok, 'image/jpeg', .85)); if (!b || pics[c]) return;
   put(c, b); draw(); try {await idb(s => {s.put(b, c)})} catch {}
@@ -198,7 +215,7 @@ const scanned = {};
 function hit(k, n) {maybe = []; found = [k, ...found.filter(x => x !== k)].slice(0, 12); scanned[k] = n; change(() => {own[k] = n}); $('smsg').textContent = `${name(k)}${num(k) ? ` (${num(k)})` : ''} enregistrée : tu en as ${n}. Passe à la suivante.`}
 async function askCount(k, shot) {
   const R = await ready(), box = $('pick'), had = own[k] || 0; let n = had || 1; maybe = []; draw(); $('smsg').textContent = 'Combien en as-tu ?'; navigator.vibrate?.(60);
-  box.innerHTML = `<h2 id="pt">Combien en as-tu ?</h2><div class="qc"><img src="${pics[k] || shot?.toDataURL('image/jpeg', .7) || R.thumb(k)}" alt=""><div><b>${esc(name(k))}</b><br>${num(k)}<p class="soft">${had ? `Tu en avais noté ${had}. ` : ''}Compte tous tes exemplaires${(VERS[base(k)] || []).length > 1 ? ' de cette version' : ''}.</p></div></div>
+  box.innerHTML = `<h2 id="pt">Combien en as-tu ?</h2><div class="qc">${pic(k, '', shot?.toDataURL('image/jpeg', .7) || R.thumb(k))}<div><b>${esc(name(k))}</b><br>${num(k)}<p class="soft">${had ? `Tu en avais noté ${had}. ` : ''}Compte tous tes exemplaires${(VERS[base(k)] || []).length > 1 ? ' de cette version' : ''}.</p></div></div>
   <div class="qn"><button data-q="-1" aria-label="Un de moins">−</button><input id="qi" type="number" inputmode="numeric" min="1" max="99" value="${n}" aria-label="Nombre d’exemplaires"><button data-q="1" aria-label="Un de plus">+</button></div>
   <div class="qs">${[1, 2, 3, 4].map(x => `<button data-n="${x}">${x}</button>`).join('')}</div><button class="go" data-ok>Enregistrer</button><button class="no" data-no>Ne pas ajouter</button>`;
   return new Promise(ok => {
@@ -214,9 +231,9 @@ function snap(src, [x, y, w, h]) {const c = document.createElement('canvas'); c.
 async function chooseVersion(code, likely) {
   const l = VERS[code] || [code]; if (l.length < 2) return l[0];
   const R = await ready(), box = $('pick'); maybe = []; draw(); $('smsg').textContent = 'Choisis ta version.'; navigator.vibrate?.(60);
-  const blur = l.some(k => !pics[k]);
+  const blur = l.some(k => !has(k));
   box.innerHTML = `<h2 id="pt">${esc(name(code))}, ${num(code)}</h2><p>Cette carte existe en ${l.length} versions. Touche la tienne, je te demande ensuite combien tu en as.</p>${blur ? '<p class="soft">Les aperçus flous montrent les couleurs de la carte. Pour voir les vraies images, importe-les dans « Mes cartes ».</p>' : ''}
-  <div class="vg">${l.map(k => `<button value="${k}" ${k === likely ? 'class="like"' : ''}><img src="${pics[k] || R.thumb(k)}" alt=""><b>${ver(k) ? 'Version ' + ver(k) : 'Normale'}</b><span>${[k === likely && 'La plus ressemblante', own[k] && `Tu en as ${own[k]}`].filter(Boolean).join('<br>')}</span></button>`).join('')}</div><button value="" class="no">Ne pas ajouter</button>`;
+  <div class="vg">${l.map(k => `<button value="${k}" ${k === likely ? 'class="like"' : ''}>${pic(k, '', R.thumb(k))}<b>${ver(k) ? 'Version ' + ver(k) : 'Normale'}</b><span>${[k === likely && 'La plus ressemblante', own[k] && `Tu en as ${own[k]}`].filter(Boolean).join('<br>')}</span></button>`).join('')}</div><button value="" class="no">Ne pas ajouter</button>`;
   return new Promise(ok => {
     let out = null; box.onclick = e => {const b = e.target.closest('button'); if (b) {out = b.value || null; box.close()}};
     box.onclose = () => {box.innerHTML = ''; ok(out)}; box.showModal(); box.scrollTop = 0;
