@@ -89,7 +89,26 @@ function draw() {
 }
 
 /* ---------- collection ---------- */
-function commit() {store('optcg-cards', own); if (team) {dirty = true; store('optcg-dirty', true); push()}}
+// Quand le site est ouvert dans Claude, la collection est aussi gardée dans le compte, pour la retrouver sur tous ses appareils.
+let cloud = null, cloudBusy = false, cloudDirty = false;
+async function saveCloud() {
+  if (!cloud) return; cloudDirty = true; if (cloudBusy) return; cloudBusy = true;
+  try {while (cloudDirty) {cloudDirty = false; await cloud.set({cards: {...own}})}; store('optcg-cloud-late', false)}
+  catch {store('optcg-cloud-late', true); toast('Pas de connexion : ta carte est gardée sur cet appareil et sera envoyée plus tard.')} cloudBusy = false;
+}
+async function openCloud() {
+  const db = await window.claude?.use?.('db').catch(() => null); if (!db) return; const d = db.doc('state/collection'); let first = true;
+  d.onSnapshot(s => {
+    if (s.metadata?.fromCache || cloudBusy || cloudDirty) return; const got = clean(s.exists ? s.data().cards : {});
+    if (first) {
+      first = false; cloud = d; const mine = {...own};
+      // Des cartes notées ici avant la connexion : on garde le plus grand nombre de chaque.
+      if (!s.exists || load('optcg-cloud-late', false) || !load('optcg-cloud-seen', false)) {own = {...got}; for (const c in mine) own[c] = Math.max(own[c] || 0, mine[c]); store('optcg-cloud-seen', true); if (JSON.stringify(own) !== JSON.stringify(got)) saveCloud()} else own = got;
+    } else own = got;
+    store('optcg-cards', own); draw();
+  }, () => {if (first) toast('Ta collection en ligne ne répond pas. Les ajouts restent sur cet appareil pour l’instant.')});
+}
+function commit() {store('optcg-cards', own); if (!cloud && window.claude?.use) store('optcg-cloud-late', true); saveCloud(); if (team) {dirty = true; store('optcg-dirty', true); push()}}
 function change(f) {past.push({...own}); if (past.length > 40) past.shift(); f(); own = clean(own); commit(); draw()}
 const addAll = o => change(() => {for (const c in o) own[c] = Math.min(999, (own[c] || 0) + o[c])});
 document.addEventListener('click', e => {
@@ -311,3 +330,4 @@ let loading; const texts = () => loading ??= fetch('data/textes.json').then(r =>
 addEventListener('hashchange', async () => {await readLink(); draw(); scrollTo(0, 0)});
 await readLink(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
 texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));
+openCloud();
