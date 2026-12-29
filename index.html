@@ -3,9 +3,9 @@
 <title>OPTCG Market</title><meta name="claude:search" content="Appli de collection One Piece Card Game en français : scanner de cartes par la caméra ou une photo, choix de la version, nombre d’exemplaires, recherche par nom, numéro ou description, decks et cartes manquantes. Gestionnaire de collection et deck checker, violet et rose."><meta name="description" content="Scanne ta collection One Piece Card Game, vends tes cartes et trouve celles qui te manquent près de chez toi.">
 <meta name="theme-color" content="#4b1d73"><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Figtree:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=6"></head><body>
+<link rel="stylesheet" href="style.css?v=7"></head><body>
 <header><div class="in"><div class="tl" data-mk hidden><a id="inb" href="#messages" hidden>Messages</a><a id="acc" href="#compte">Se connecter</a></div><h1>OPTCG Market</h1><p id="sum" aria-live="polite">Chargement…</p></div></header>
-<nav aria-label="Vues"><a href="#cartes">Cartes</a><a href="#scan">Scanner</a><a href="#marche" data-mk hidden>Marché</a><a href="#decks">Decks</a><a href="#potes">Potes</a></nav>
+<nav aria-label="Vues"><a href="#cartes">Cartes</a><a href="#collection">Collection</a><a href="#scan">Scanner</a><a href="#marche" data-mk hidden>Marché</a><a href="#membres" data-mk hidden>Membres</a></nav>
 <main class="in">
 <section id="v-cartes">
  <label class="lb" for="find">Chercher une carte par nom, numéro ou description</label>
@@ -13,11 +13,14 @@
  <div class="row chips" role="group" aria-label="Langue des cartes"><button data-lang="fr">Français</button><button data-lang="en">English</button></div>
  <div class="row chips" id="colors" role="group" aria-label="Couleur"></div>
  <p id="fmsg" class="soft" aria-live="polite"></p><div class="grid" id="res"></div><button id="more" hidden>Voir plus de cartes</button>
+</section>
+<section id="v-collection" hidden><div class="row head"><h2>Ma collection</h2><a class="btn" href="#decks">Decks possibles</a><a class="btn" href="#potes">Groupe privé</a></div>
+ <p id="csum" class="soft"></p><div class="two" id="cflt"><div><label class="lb" for="cq">Chercher dans ma collection</label><input id="cq" type="search" autocomplete="off" placeholder="Nami, OP01…"></div><div><label class="lb" for="cs">Trier par</label><select id="cs"><option value="num">Numéro</option><option value="nom">Nom</option><option value="qty">Nombre d’exemplaires</option></select></div></div>
+ <div class="row"><button class="go" id="lot" data-mk hidden>Créer un lot à vendre</button><button id="exp">Copier la liste</button><button id="undo" disabled>Annuler</button></div>
+ <div class="cel" id="mine"></div><button id="moremine" hidden>Voir plus de cartes</button>
  <details><summary>Ajouter une liste, mon starter ou mes images</summary><div class="two">
   <div class="box"><label class="lb" for="txt">Une carte par ligne</label><textarea id="txt" rows="5" placeholder="4x OP17-094&#10;2x OP17-081"></textarea><div class="row"><button class="go" id="add">Ajouter la liste</button><button id="st">J’ai le starter ST-34</button></div></div>
   <div class="box" id="drop"><h3>Tes images</h3><p id="imsg" aria-live="polite">Ajoute tes fichiers .zip ou tes images : chacune se place grâce au numéro dans son nom, versions et DON!! compris. Elles restent sur cet appareil. Un gros fichier passe mieux depuis un ordinateur.</p><label class="btn go">Choisir des images<input type="file" id="files" multiple accept=".zip,image/*"></label></div></div></details>
- <div class="row head"><h2>Ma collection</h2><button id="exp">Copier la liste</button><button id="undo" disabled>Annuler</button></div>
- <div class="grid" id="mine"></div><button id="moremine" hidden>Voir plus de cartes</button>
 </section>
 <section id="v-scan" hidden><h2>Scanner une carte</h2><p class="soft">Place la carte dans le cadre, sans reflet. Je lis le numéro, le nom, le coût et la puissance, en français comme en anglais. Tout reste sur cet appareil.</p>
  <div id="cam"><video id="vid" playsinline muted></video><div id="frame"></div><p id="smsg" aria-live="assertive"></p></div>
@@ -32,7 +35,7 @@
  <label class="lb" for="mq">Quelle carte cherches-tu ?</label><input id="mq" type="search" placeholder="Nami, OP01-016…" autocomplete="off">
  <details id="mfl"><summary>Filtres et tri</summary><div class="two"><div><label class="lb" for="mo">Trier par</label><select id="mo"><option value="recent">Plus récentes</option><option value="prix">Moins chères</option><option value="distance">Plus proches</option></select></div><div><label class="lb" for="mk">Distance</label><select id="mk"><option value="">Toute la France</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select><p class="soft" id="mkh">Connecte-toi pour voir la distance.</p></div><div><label class="lb" for="mp">Prix maximum, en euros</label><input id="mp" inputmode="decimal" autocomplete="off"></div><div><label class="lb" for="ms">État</label><select id="ms"></select></div><div><label class="lb" for="ml">Langue</label><select id="ml"></select></div></div></details>
  <p id="mmsg" class="soft" aria-live="polite"></p><div class="grid" id="mres"></div><button id="mmore" hidden>Voir plus d’annonces</button></section>
-<section id="v-compte" hidden><div id="cpt" class="st"></div></section><section id="v-messages" hidden><div id="mbox" class="st"></div></section><section id="v-vendeur" hidden><div id="vnd" class="st"></div></section><section id="v-regles" hidden><div id="rgl" class="st"></div></section><dialog id="dlg"></dialog>
+<section id="v-compte" hidden><div id="cpt" class="st"></div></section><section id="v-messages" hidden><div id="mbox" class="st"></div></section><section id="v-membres" hidden><h2>Membres</h2><div id="mbs" class="st"></div></section><section id="v-vendeur" hidden><div id="vnd" class="st"></div></section><section id="v-regles" hidden><div id="rgl" class="st"></div></section><dialog id="dlg"></dialog><div id="bar" hidden></div>
 </main><div id="toast" role="status" hidden></div>
 <footer class="in soft"><span data-mk hidden><a href="#regles">Règles, conseils et données</a>. </span>Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
-<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=6"></script></body></html>
+<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=7"></script></body></html>

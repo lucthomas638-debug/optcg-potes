@@ -1,8 +1,8 @@
-import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=6';
-import {market, VIEWS} from './marche.js?v=6';
+import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=7';
+import {market, VIEWS} from './marche.js?v=7';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=6';
-import {read, lookup, readPhoto, warm} from './lire.js?v=6';
+import {ready, similar, fold} from './scan.js?v=7';
+import {read, lookup, readPhoto, warm} from './lire.js?v=7';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -27,7 +27,7 @@ let lang = load('optcg-lang', 'fr');
 const name = k => {const x = CARDS[base(k)], v = ver(k); return (x ? (lang === 'fr' && x[1]) || x[0] : 'Carte ' + k) + (v ? ` (version ${v})` : '')};
 const num = k => k.startsWith('DON_') ? '' : k.replace('_', ' ');
 
-let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 60, only = false, found = [];
+let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 120, only = false, found = [];
 let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'all', nCol = 60, dirty = load('optcg-dirty', false);
 const pics = {}, sel = {}; let M = null;
 // Vraies images rangées en paquets (data/images.json + img/*.webp, des WebP à plusieurs images), chargées seulement quand la carte est à l'écran.
@@ -76,12 +76,12 @@ const search = () => {
   const seen = new Set(byName); return [...byName, ...FULL.filter(([c, f, e]) => !seen.has(c) && ok(c) && (hit(f) || hit(e))).map(x => x[0])];
 };
 const have = (d, o = own) => d.list.reduce((s, [c, q]) => s + Math.min(q, total(o, c)), 0), size = d => d.list.reduce((s, x) => s + x[1], 0);
-const route = () => {const h = location.hash.slice(1); return h.startsWith('deck-') && DECKS[h.slice(5)] ? ['deck', h.slice(5)] : M && /^msg-/.test(h) ? ['msg', h.slice(4)] : M && /^vendeur-/.test(h) ? ['vendeur', h.slice(8)] : M && /^marche=/.test(h) ? ['marche', h.slice(7)] : ['scan', 'decks', 'potes'].includes(h) || (M && VIEWS.includes(h)) ? [h] : ['cartes']};
+const route = () => {const h = location.hash.slice(1); return h.startsWith('deck-') && DECKS[h.slice(5)] ? ['deck', h.slice(5)] : M && /^msg-/.test(h) ? ['msg', h.slice(4)] : M && /^vendeur-/.test(h) ? ['vendeur', h.slice(8)] : M && /^marche=/.test(h) ? ['marche', h.slice(7)] : ['collection', 'scan', 'decks', 'potes'].includes(h) || (M && VIEWS.includes(h)) ? [h] : ['cartes']};
 
 function draw() {
   const [v, id] = route();
   for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + (v === 'msg' ? 'messages' : v);
-  for (const a of document.querySelectorAll('nav a')) a.hash === '#' + (v === 'deck' ? 'decks' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  for (const a of document.querySelectorAll('nav a')) a.hash === '#' + ({deck: 'collection', decks: 'collection', potes: 'collection', vendeur: 'membres'}[v] || v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   const n = Object.values(own).reduce((a, b) => a + b, 0), k = Object.keys(own).length;
   $('sum').textContent = n ? `${n} carte${n > 1 ? 's' : ''}, ${k} différente${k > 1 ? 's' : ''}` : 'Ajoute ta première carte par son nom, son numéro ou avec le scanner.';
   $('undo').disabled = !past.length;
@@ -90,8 +90,9 @@ function draw() {
     const r = search(), f = $('find').value.trim() || color;
     $('res').innerHTML = r.slice(0, nRes).map(c => tile(sel[c] || c, {pick: 'sel'})).join(''); $('more').hidden = r.length <= nRes;
     $('fmsg').textContent = f ? (r.length ? `${r.length} carte${r.length > 1 ? 's' : ''} trouvée${r.length > 1 ? 's' : ''}. Choisis la bonne avec +.` : 'Aucune carte trouvée. Essaie avec le nom anglais ou le numéro.') : '';
-    const m = Object.keys(own).sort(); $('mine').innerHTML = m.slice(0, nMine).map(k => tile(k)).join('') || '<p>Ta collection est vide pour l’instant.</p>'; $('moremine').hidden = m.length <= nMine;
-  }
+    }
+  if (v === 'collection') drawMine();
+  if (detail && $('dt')) $('dt').innerHTML = tile(detail, {pick: 'move'});
   if (v === 'scan') {
     $('found').innerHTML = found.map(k => tile(k, {pick: 'move'})).join('');
     $('maybe').hidden = !maybe.length; $('maybe').innerHTML = maybe.length ? `<h3>Est-ce l’une de ces cartes ?</h3><div class="grid">${maybe.map(k => `<button class="mb" data-yes="${k}">${pic(k)}<span><b>${esc(name(base(k)))}</b><br>${num(base(k))}</span></button>`).join('')}</div><button data-yes="">Aucune</button>` : '';
@@ -106,6 +107,21 @@ function draw() {
   }
   if (v === 'potes') drawPotes();
 }
+
+/* ---------- ma collection ---------- */
+// Case d'une collection : une petite image avec le nombre d'exemplaires. on : nombre choisi pour un lot ou une offre.
+const cell = (k, n, on = 0) => `<button class="cell${on ? ' on' : ''}" data-cell="${k}" data-n="${n}">${pic(k, '') || '<i class="noim"></i>'}<span><b>×${n}</b> ${esc(name(k))}</span><span class="soft">${num(k)}</span>${on ? `<em>${on}</em>` : ''}</button>`;
+let detail = null;
+const sorted = (o, q, by) => {const w = fold(q).split(' ').filter(Boolean), t = q.replace(/[^a-z0-9]/gi, '').toLowerCase(), F = Intl.Collator('fr'); return Object.keys(o).filter(k => !w.length || w.every(x => (' ' + fold(`${k} ${CARDS[base(k)]?.[0] || ''} ${CARDS[base(k)]?.[1] || ''}`)).includes(' ' + x)) || (/\d/.test(t) && k.replace('-', '').toLowerCase().startsWith(t))).sort((a, b) => by === 'nom' ? F.compare(name(a), name(b)) : by === 'qty' ? o[b] - o[a] || F.compare(a, b) : F.compare(a, b))};
+function drawMine() {
+  const m = sorted(own, $('cq').value, $('cs').value), n = Object.values(own).reduce((a, b) => a + b, 0), empty = !Object.keys(own).length;
+  $('csum').textContent = n ? `${n} carte${n > 1 ? 's' : ''}, ${Object.keys(own).length} différente${Object.keys(own).length > 1 ? 's' : ''}. Touche une carte pour la modifier${M ? ' ou la vendre' : ''}.` : ''; $('cflt').hidden = empty;
+  $('mine').innerHTML = m.slice(0, nMine).map(k => cell(k, own[k], M?.chosen(k))).join('') || `<p>${empty ? 'Ta collection est vide. Scanne tes cartes ou cherche-les dans « Cartes ».' : 'Aucune carte ne correspond.'}</p>`; $('moremine').hidden = m.length <= nMine;
+}
+const openCard = k => {detail = k; $('dlg').innerHTML = `<div class="grid one" id="dt">${tile(k, {pick: 'move'})}</div><div class="row" style="margin-top:12px"><button data-shut>Fermer</button></div>`; if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0};
+$('dlg').addEventListener('click', e => {if (e.target.closest('[data-shut]')) $('dlg').close()}); $('dlg').addEventListener('close', () => {detail = null; $('dlg').innerHTML = ''});
+$('mine').onclick = e => {const b = e.target.closest('[data-cell]'); if (b && !M?.pick(b)) openCard(b.dataset.cell)};
+$('cq').oninput = () => {nMine = 120; drawMine()}; $('cs').onchange = () => drawMine();
 
 /* ---------- collection ---------- */
 // Quand le site est ouvert dans Claude, la collection est aussi gardée dans le compte, pour la retrouver sur tous ses appareils.
@@ -136,7 +152,7 @@ document.addEventListener('click', e => {
   if (w) {
     const {sel: a, move, to, yes} = w.dataset;
     if (a) {sel[base(a)] = to; draw()}
-    else if (move && to !== move) {found = [...new Set(found.map(x => x === move ? to : x))]; const n = Math.min(own[move] || 0, scanned[move] || 1); scanned[to] = n; change(() => {own[move] = (own[move] || 0) - n; own[to] = (own[to] || 0) + n}); toast(`Corrigé : ${name(to)}.`)}
+    else if (move && to !== move) {if (detail === move) detail = to; found = [...new Set(found.map(x => x === move ? to : x))]; const n = Math.min(own[move] || 0, scanned[move] || 1); scanned[to] = n; change(() => {own[move] = (own[move] || 0) - n; own[to] = (own[to] || 0) + n}); toast(`Corrigé : ${name(to)}.`)}
     else if (yes !== undefined) {maybe = []; (async () => {if (yes) await accept(base(yes), yes, null); else draw(); answered?.()})()}
     return;
   }
@@ -399,7 +415,7 @@ await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => 
 const codesFor = q => {const w = fold(q).split(' ').filter(Boolean), t = q.replace(/[^a-z0-9]/gi, '').toLowerCase(); return INDEX.filter(([c, n, k]) => w.every(x => (' ' + n).includes(' ' + x)) || (/\d/.test(t) && k.startsWith(t))).map(x => x[0])};
 if (live && MARCHE) {
   for (const e of document.querySelectorAll('[data-mk]')) e.hidden = false;
-  M = market({$, esc, toast, name, num, pic, base, load, store, clean, draw, own: () => own, setOwn: o => {own = clean(o); store('optcg-cards', own); draw()}, change: f => change(() => f(own)), codes: codesFor}); draw();
+  M = market({$, esc, toast, name, num, pic, base, load, store, clean, draw, cell, sorted, own: () => own, setOwn: o => {own = clean(o); store('optcg-cards', own); draw()}, change: f => change(() => f(own)), codes: codesFor}); draw();
 }
 texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));
 openCloud();
