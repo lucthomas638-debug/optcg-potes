@@ -21,7 +21,7 @@
 </section>
 <section id="v-scan" hidden><h2>Scanner une carte</h2><p class="soft">Place la carte dans le cadre, sans reflet. Je reconnais l’illustration, en français comme en anglais, et je lis le texte si j’hésite. Tout reste sur cet appareil.</p>
  <div id="cam"><video id="vid" playsinline muted></video><div id="frame"></div><p id="smsg" aria-live="assertive"></p></div>
- <div class="row"><button class="go" id="on">Ouvrir la caméra</button><label class="btn">Prendre ou choisir une photo<input type="file" id="photo" accept="image/*" capture="environment"></label></div>
+ <div class="row"><button class="go" id="on">Ouvrir la caméra</button><label class="btn" id="lp">Prendre une photo<input type="file" id="photo" accept="image/*" capture="environment"></label><label class="btn">Choisir des photos<input type="file" id="photos" accept="image/*" multiple></label></div>
  <div id="maybe" class="box" hidden></div><div class="grid" id="found"></div><dialog id="pick" aria-labelledby="pt"></dialog></section>
 <section id="v-decks" hidden><h2>Les decks les plus proches de ta collection</h2><p class="soft">Chaque deck est compté seul. Le leader n’est pas dans les 50 cartes.</p><div id="dl"></div></section>
 <section id="v-deck" hidden><a class="btn" href="#decks">Retour aux decks</a><div id="dh"></div><div class="row"><button class="go" id="cm">Copier ce qu’il me manque</button><button id="cd">Copier le deck pour OPlayTCG</button><button id="only" aria-pressed="false">Voir seulement les manquantes</button></div><div class="grid" id="dg"></div></section>

@@ -134,7 +134,7 @@ document.addEventListener('click', e => {
     const {sel: a, move, to, yes} = w.dataset;
     if (a) {sel[base(a)] = to; draw()}
     else if (move && to !== move) {found = [...new Set(found.map(x => x === move ? to : x))]; const n = Math.min(own[move] || 0, scanned[move] || 1); scanned[to] = n; change(() => {own[move] = (own[move] || 0) - n; own[to] = (own[to] || 0) + n}); toast(`Corrigé : ${name(to)}.`)}
-    else if (yes !== undefined) {maybe = []; if (yes) accept(base(yes), yes, null); else draw()}
+    else if (yes !== undefined) {maybe = []; (async () => {if (yes) await accept(base(yes), yes, null); else draw(); answered?.()})()}
     return;
   }
   const b = e.target.closest('[data-c]'); if (!b) return;
@@ -212,7 +212,8 @@ async function keep(c, src, [x, y, w, h]) {
 }
 // n : nombre total d'exemplaires possédés, saisi après le scan. Il remplace l'ancien nombre.
 const scanned = {};
-function hit(k, n) {maybe = []; found = [k, ...found.filter(x => x !== k)].slice(0, 12); scanned[k] = n; change(() => {own[k] = n}); $('smsg').textContent = `${name(k)}${num(k) ? ` (${num(k)})` : ''} enregistrée : tu en as ${n}. Passe à la suivante.`}
+let hits = 0;
+function hit(k, n) {hits++; maybe = []; found = [k, ...found.filter(x => x !== k)].slice(0, 12); scanned[k] = n; change(() => {own[k] = n}); $('smsg').textContent = `${name(k)}${num(k) ? ` (${num(k)})` : ''} enregistrée : tu en as ${n}. Passe à la suivante.`}
 async function askCount(k, shot) {
   const R = await ready(), box = $('pick'), had = own[k] || 0; let n = had || 1; maybe = []; draw(); $('smsg').textContent = 'Combien en as-tu ?'; navigator.vibrate?.(60);
   box.innerHTML = `<h2 id="pt">Combien en as-tu ?</h2><div class="qc">${pic(k, '', shot?.toDataURL('image/jpeg', .7) || R.thumb(k))}<div><b>${esc(name(k))}</b><br>${num(k)}<p class="soft">${had ? `Tu en avais noté ${had}. ` : ''}Compte tous tes exemplaires${(VERS[base(k)] || []).length > 1 ? ' de cette version' : ''}.</p></div></div>
@@ -246,15 +247,18 @@ async function accept(code, likely, shot) {
   if (shot) keep(k, shot, [0, 0, shot.width, shot.height]); hit(k, n);
 }
 const suggest = r => {maybe = [r.key, ...r.others.map(x => x.key)].filter(k => CARDS[base(k)]).slice(0, 5); draw()};
+// L'appli Claude bloque la caméra en direct : on met alors le bouton photo en avant.
+const NOCAM = 'La caméra en direct est bloquée ici. Touche « Prendre une photo », ou choisis plusieurs photos d’un coup.';
+const noCam = () => {$('cam').classList.add('off'); $('on').classList.remove('go'); $('lp').classList.add('go'); $('lp').parentNode.prepend($('lp'))};
 $('on').onclick = async () => {
   if (stream) return stopCam(), $('smsg').textContent = '';
-  if (!navigator.mediaDevices?.getUserMedia) {$('smsg').textContent = 'La caméra n’est pas disponible ici. Utilise le bouton photo.'; return}
+  if (!navigator.mediaDevices?.getUserMedia) {$('smsg').textContent = NOCAM; noCam(); return}
   const id = ++run; $('smsg').textContent = 'J’ouvre la caméra…';
   try {
     const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1440}}, audio: false});
     if (id !== run) return s.getTracks().forEach(t => t.stop());
-    stream = s; $('vid').srcObject = s; await $('vid').play(); $('on').textContent = 'Fermer la caméra'; $('smsg').textContent = 'Je prépare la reconnaissance…';
-  } catch {if (id === run) $('smsg').textContent = 'Je n’ai pas accès à la caméra. Autorise-la dans ton navigateur, ou utilise le bouton photo.'; return}
+    stream = s; $('cam').classList.remove('off'); $('vid').srcObject = s; await $('vid').play(); $('on').textContent = 'Fermer la caméra'; $('smsg').textContent = 'Je prépare la reconnaissance…';
+  } catch {if (id === run) $('smsg').textContent = NOCAM; if (id === run) noCam(); return}
   try {await ready(); await texts()} catch {if (id === run) {$('smsg').textContent = 'La reconnaissance n’a pas pu démarrer. Vérifie ta connexion et recharge la page.'; stopCam()} return}
   if (id !== run) return; $('smsg').textContent = 'Place une carte dans le cadre.';
   // Deux images d'accord valident une carte ; elle n'est recomptée qu'après avoir quitté le cadre.
@@ -277,13 +281,29 @@ $('on').onclick = async () => {
     await new Promise(r => setTimeout(r, 60));
   }
 };
-$('photo').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return; stopCam(); maybe = []; draw(); $('smsg').textContent = 'Je regarde la photo…';
-  try {
-    const i = await createImageBitmap(f, {imageOrientation: 'from-image'}); await ready(); await texts(); const r = await readCard(i, {cards: CARDS, search: finder});
-    if (r.sure) await accept(r.code, r.guess ? r.key : null, snap(i, r.box)); else {suggest(r); $('smsg').textContent = 'Je ne suis pas sûr. Choisis la bonne carte, ou reprends la photo bien droite et sans reflet.'}
-  } catch (x) {console.warn(x); $('smsg').textContent = 'Cette photo n’a pas pu être lue.'}
-};
+// Photos : une seule, ou plusieurs lues l'une après l'autre. En cas de doute, on attend le choix avant de passer à la suivante.
+let answered = null, batch = 0;
+async function photos(e) {
+  const l = [...e.target.files]; e.target.value = ''; if (!l.length) return;
+  stopCam(); const id = ++batch, from = hits; answered?.();
+  for (const [i, f] of l.entries()) {
+    const at = l.length > 1 ? `Photo ${i + 1} sur ${l.length}. ` : '';
+    maybe = []; draw(); $('smsg').textContent = at + 'Je regarde la photo…';
+    try {
+      const b = await createImageBitmap(f, {imageOrientation: 'from-image'}); await ready(); await texts(); const r = await readCard(b, {cards: CARDS, search: finder});
+      if (id !== batch) return;
+      if (r.sure) await accept(r.code, r.guess ? r.key : null, snap(b, r.box));
+      else {
+        suggest(r); $('smsg').textContent = at + (maybe.length ? 'Je ne suis pas sûr. Choisis la bonne carte en dessous.' : 'Carte non reconnue. Reprends-la bien droite et sans reflet.');
+        if (l.length > 1 && maybe.length) {$('maybe').scrollIntoView({block: 'nearest'}); await new Promise(ok => answered = ok); answered = null}
+      }
+      b.close();
+    } catch (x) {console.warn(x); $('smsg').textContent = at + 'Cette photo n’a pas pu être lue.'}
+    if (id !== batch) return;
+  }
+  const saved = hits - from; if (l.length > 1) $('smsg').textContent = `${l.length} photos lues, ${saved} carte${saved > 1 ? 's' : ''} enregistrée${saved > 1 ? 's' : ''}.`;
+}
+$('photo').onchange = $('photos').onchange = photos;
 document.addEventListener('visibilitychange', () => {if (document.hidden) stopCam()});
 
 /* ---------- potes ---------- */
