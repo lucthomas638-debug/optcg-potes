@@ -1,7 +1,8 @@
-import {SUPABASE_URL, SUPABASE_KEY} from './config.js?v=5';
+import {SUPABASE_URL, SUPABASE_KEY, MARCHE} from './config.js?v=6';
+import {market, VIEWS} from './marche.js?v=6';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=5';
-import {read, lookup, readPhoto, warm} from './lire.js?v=5';
+import {ready, similar, fold} from './scan.js?v=6';
+import {read, lookup, readPhoto, warm} from './lire.js?v=6';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -28,7 +29,7 @@ const num = k => k.startsWith('DON_') ? '' : k.replace('_', ' ');
 
 let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 60, only = false, found = [];
 let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'all', nCol = 60, dirty = load('optcg-dirty', false);
-const pics = {}, sel = {};
+const pics = {}, sel = {}; let M = null;
 // Vraies images rangées en paquets (data/images.json + img/*.webp, des WebP à plusieurs images), chargées seulement quand la carte est à l'écran.
 let IMG = {}; const real = {}, packs = {};
 const one = (b, o, l) => {
@@ -62,8 +63,8 @@ const tile = (k, {need = 0, extra = '', pick = ''} = {}) => {
   const chips = pick && vs.length > 1 ? `<div class="row vs" role="group" aria-label="Version">${vs.map(q => `<button data-${pick}="${k}" data-to="${q}" aria-pressed="${q === k}">${ver(q) ? 'v' + ver(q) : 'Normale'}${own[q] ? ` (${own[q]})` : ''}</button>`).join('')}</div>` : '';
   return `<article class="c ${need && v >= need ? 'ok' : ''}">${pic(k, name(k))}<div class="h">${need ? `<div class="q">×${need}</div>` : ''}<div><b>${esc(name(k))}</b><span>${other ? esc(other) + '<br>' : ''}${info}</span></div></div>
   ${stats.length ? `<dl>${stats.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : ''}${types ? `<p class="soft ty">${esc(types.replace(/\//g, ', '))}</p>` : ''}${ROLES[c]?.[2] ? `<p>${ROLES[c][2]}</p>` : ''}
-  ${text?.length ? `<details ${pick === 'move' ? 'open' : ''}><summary>Description</summary><p lang="${lang}">${text.map(rich).join('<br>')}</p>${fr && !t[4] ? '<p class="soft">Carte jamais sortie en français : traduction non officielle.</p>' : ''}</details>` : ''}${chips}${extra}
-  <div class="s"><span>J’en ai</span><button data-c="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Retirer une ${esc(name(k))} ${num(k)}">−</button><output>${v}${need ? ' / ' + need : ''}</output><button data-c="${k}" data-d="1" aria-label="Ajouter une ${esc(name(k))} ${num(k)}">+</button></div></article>`;
+  ${text?.length ? `<details ${pick === 'move' ? 'open' : ''}><summary>Description</summary><p lang="${lang}">${text.map(rich).join('<br>')}</p>${fr && !t[4] ? '<p class="soft">Carte jamais sortie en français : traduction non officielle.</p>' : ''}</details>` : ''}${chips}${extra}${!need && M?.offer(c) ? `<p class="of">${M.offer(c)}</p>` : ''}
+  <div class="s"><span>J’en ai</span><button data-c="${k}" data-d="-1" ${v ? '' : 'disabled'} aria-label="Retirer une ${esc(name(k))} ${num(k)}">−</button><output>${v}${need ? ' / ' + need : ''}</output><button data-c="${k}" data-d="1" aria-label="Ajouter une ${esc(name(k))} ${num(k)}">+</button></div>${M && !need && own[k] ? `<button data-sell="${k}">Vendre</button>` : ''}</article>`;
 };
 const search = () => {
   const q = $('find').value, w = fold(q).split(' ').filter(Boolean), tight = q.replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -75,16 +76,16 @@ const search = () => {
   const seen = new Set(byName); return [...byName, ...FULL.filter(([c, f, e]) => !seen.has(c) && ok(c) && (hit(f) || hit(e))).map(x => x[0])];
 };
 const have = (d, o = own) => d.list.reduce((s, [c, q]) => s + Math.min(q, total(o, c)), 0), size = d => d.list.reduce((s, x) => s + x[1], 0);
-const route = () => {const h = location.hash.slice(1); return h.startsWith('deck-') && DECKS[h.slice(5)] ? ['deck', h.slice(5)] : ['scan', 'decks', 'potes'].includes(h) ? [h] : ['cartes']};
+const route = () => {const h = location.hash.slice(1); return h.startsWith('deck-') && DECKS[h.slice(5)] ? ['deck', h.slice(5)] : M && /^msg-/.test(h) ? ['msg', h.slice(4)] : M && /^vendeur-/.test(h) ? ['vendeur', h.slice(8)] : M && /^marche=/.test(h) ? ['marche', h.slice(7)] : ['scan', 'decks', 'potes'].includes(h) || (M && VIEWS.includes(h)) ? [h] : ['cartes']};
 
 function draw() {
   const [v, id] = route();
-  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + v;
+  for (const s of document.querySelectorAll('main > section')) s.hidden = s.id !== 'v-' + (v === 'msg' ? 'messages' : v);
   for (const a of document.querySelectorAll('nav a')) a.hash === '#' + (v === 'deck' ? 'decks' : v) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   const n = Object.values(own).reduce((a, b) => a + b, 0), k = Object.keys(own).length;
   $('sum').textContent = n ? `${n} carte${n > 1 ? 's' : ''}, ${k} différente${k > 1 ? 's' : ''}` : 'Ajoute ta première carte par son nom, son numéro ou avec le scanner.';
   $('undo').disabled = !past.length;
-  if (v !== 'scan') stopCam();
+  if (v !== 'scan') stopCam(); M?.show(v, id);
   if (v === 'cartes') {
     const r = search(), f = $('find').value.trim() || color;
     $('res').innerHTML = r.slice(0, nRes).map(c => tile(sel[c] || c, {pick: 'sel'})).join(''); $('more').hidden = r.length <= nRes;
@@ -127,7 +128,7 @@ async function openCloud() {
   }, () => {if (first) toast('Ta collection en ligne ne répond pas. Les ajouts restent sur cet appareil pour l’instant.')});
 }
 let kept = false; // demande au navigateur de ne pas effacer la collection tout seul
-function commit() {store('optcg-cards', own); if (!kept) {kept = true; navigator.storage?.persist?.().catch(() => {})} if (!cloud && window.claude?.use) store('optcg-cloud-late', true); saveCloud(); if (team) {dirty = true; store('optcg-dirty', true); push()}}
+function commit() {store('optcg-cards', own); if (!kept) {kept = true; navigator.storage?.persist?.().catch(() => {})} if (!cloud && window.claude?.use) store('optcg-cloud-late', true); saveCloud(); M?.push(); if (team) {dirty = true; store('optcg-dirty', true); push()}}
 function change(f) {past.push({...own}); if (past.length > 40) past.shift(); f(); own = clean(own); commit(); draw()}
 const addAll = o => change(() => {for (const c in o) own[c] = Math.min(999, (own[c] || 0) + o[c])});
 document.addEventListener('click', e => {
@@ -357,7 +358,7 @@ function push() {clearTimeout(timer); timer = setTimeout(async () => {if (sendin
 async function sync(first) {
   if (!live || !team || document.hidden) return;
   if (dirty) push();
-  try {group = await rpc('optcg_state', {p_secret: team}); const m = group.members.find(x => x.me); if (m && !dirty && !sending) {const c = clean(m.cards); if (JSON.stringify(Object.entries(c).sort()) !== JSON.stringify(Object.entries(own).sort())) {own = c; store('optcg-cards', own); draw()}} if (['potes', 'deck'].includes(route()[0]) && !$('grp').contains(document.activeElement)) draw()}
+  try {group = await rpc('optcg_state', {p_secret: team}); const m = group.members.find(x => x.me); if (m && !dirty && !sending && !M?.on()) {const c = clean(m.cards); if (JSON.stringify(Object.entries(c).sort()) !== JSON.stringify(Object.entries(own).sort())) {own = c; store('optcg-cards', own); draw()}} if (['potes', 'deck'].includes(route()[0]) && !$('grp').contains(document.activeElement)) draw()}
   catch (e) {if (e.message === 'membre_inconnu') {team = group = null; store('optcg-team', null); draw()} if (first) fail(e)}
 }
 async function enter(fn, body) {try {const r = await rpc(fn, {...body, p_pseudo: me, p_cards: own}); team = r.secret; store('optcg-team', team); dirty = false; store('optcg-dirty', false); await sync(true); draw()} catch (e) {fail(e)}}
@@ -394,5 +395,11 @@ let loading; const texts = () => loading ??= fetch('data/textes.json').then(r =>
 }).catch(e => {loading = null; throw e});
 addEventListener('hashchange', async () => {await readLink(); await readMe(); draw(); scrollTo(0, 0)});
 await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
+// Recherche du marché : numéros des cartes dont le nom, le numéro ou le type correspond.
+const codesFor = q => {const w = fold(q).split(' ').filter(Boolean), t = q.replace(/[^a-z0-9]/gi, '').toLowerCase(); return INDEX.filter(([c, n, k]) => w.every(x => (' ' + n).includes(' ' + x)) || (/\d/.test(t) && k.startsWith(t))).map(x => x[0])};
+if (live && MARCHE) {
+  for (const e of document.querySelectorAll('[data-mk]')) e.hidden = false;
+  M = market({$, esc, toast, name, num, pic, base, load, store, clean, draw, own: () => own, setOwn: o => {own = clean(o); store('optcg-cards', own); draw()}, change: f => change(() => f(own)), codes: codesFor}); draw();
+}
 texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));
 openCloud();

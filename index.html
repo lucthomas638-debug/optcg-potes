@@ -3,9 +3,9 @@
 <title>OPTCG entre potes</title><meta name="claude:search" content="Appli de collection One Piece Card Game en français : scanner de cartes par la caméra ou une photo, choix de la version, nombre d’exemplaires, recherche par nom, numéro ou description, decks et cartes manquantes. Gestionnaire de collection et deck checker, violet et rose."><meta name="description" content="Gère ta collection One Piece Card Game, scanne tes cartes et compare avec tes potes.">
 <meta name="theme-color" content="#4b1d73"><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Figtree:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=5"></head><body>
-<header><div class="in"><h1>OPTCG entre potes</h1><p id="sum" aria-live="polite">Chargement…</p></div></header>
-<nav aria-label="Vues"><a href="#cartes">Mes cartes</a><a href="#scan">Scanner</a><a href="#decks">Decks</a><a href="#potes">Potes</a></nav>
+<link rel="stylesheet" href="style.css?v=6"></head><body>
+<header><div class="in"><div class="tl" data-mk hidden><a id="inb" href="#messages" hidden>Messages</a><a id="acc" href="#compte">Se connecter</a></div><h1>OPTCG entre potes</h1><p id="sum" aria-live="polite">Chargement…</p></div></header>
+<nav aria-label="Vues"><a href="#cartes">Cartes</a><a href="#scan">Scanner</a><a href="#marche" data-mk hidden>Marché</a><a href="#decks">Decks</a><a href="#potes">Potes</a></nav>
 <main class="in">
 <section id="v-cartes">
  <label class="lb" for="find">Chercher une carte par nom, numéro ou description</label>
@@ -28,6 +28,11 @@
 <section id="v-potes" hidden><h2>Les collections de tes potes</h2><div id="grp"></div>
  <div id="cmp"></div>
  <div class="box"><h3>Comparer par lien</h3><p>Envoie ton lien à un pote. En l’ouvrant, il voit tes cartes d’aujourd’hui et peut les comparer aux siennes.</p><label class="lb" for="me">Ton pseudo</label><input id="me" maxlength="24" autocomplete="nickname"><div class="row"><button class="go" id="share">Partager mon lien</button></div><p id="shmsg" aria-live="polite"></p></div></section>
+<section id="v-marche" hidden><h2>Acheter une carte</h2>
+ <label class="lb" for="mq">Quelle carte cherches-tu ?</label><input id="mq" type="search" placeholder="Nami, OP01-016…" autocomplete="off">
+ <details id="mfl"><summary>Filtres et tri</summary><div class="two"><div><label class="lb" for="mo">Trier par</label><select id="mo"><option value="recent">Plus récentes</option><option value="prix">Moins chères</option><option value="distance">Plus proches</option></select></div><div><label class="lb" for="mk">Distance</label><select id="mk"><option value="">Toute la France</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select><p class="soft" id="mkh">Connecte-toi pour voir la distance.</p></div><div><label class="lb" for="mp">Prix maximum, en euros</label><input id="mp" inputmode="decimal" autocomplete="off"></div><div><label class="lb" for="ms">État</label><select id="ms"></select></div><div><label class="lb" for="ml">Langue</label><select id="ml"></select></div></div></details>
+ <p id="mmsg" class="soft" aria-live="polite"></p><div class="grid" id="mres"></div><button id="mmore" hidden>Voir plus d’annonces</button></section>
+<section id="v-compte" hidden><div id="cpt" class="st"></div></section><section id="v-messages" hidden><div id="mbox" class="st"></div></section><section id="v-vendeur" hidden><div id="vnd" class="st"></div></section><section id="v-regles" hidden><div id="rgl" class="st"></div></section><dialog id="dlg"></dialog>
 </main><div id="toast" role="status" hidden></div>
-<footer class="in soft">Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
-<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=5"></script></body></html>
+<footer class="in soft"><span data-mk hidden><a href="#regles">Règles, conseils et données</a>. </span>Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
+<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=6"></script></body></html>
