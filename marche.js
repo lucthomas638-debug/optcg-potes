@@ -3,7 +3,7 @@ import {SUPABASE_URL as URL_, SUPABASE_KEY as KEY, CONTACT} from './config.js?v=
 
 const STATE = {neuve: 'Comme neuve', tres_bon: 'Très bon état', bon: 'Bon état', abimee: 'Abîmée'}, LANG = {fr: 'Français', en: 'Anglais', jp: 'Japonais'};
 const ERR = {non_connecte: 'Connecte-toi d’abord.', trop_messages: 'Tu as envoyé beaucoup de messages. Réessaie un peu plus tard.', trop_annonces: 'Tu as déjà 500 annonces en cours.', annonce_finie: 'Cette annonce n’est plus en ligne.', ta_propre_annonce: 'C’est ta propre annonce.', bloque: 'Tu ne peux pas écrire à cette personne.', conversation_inconnue: 'Cette conversation n’existe plus.',
-  invalid_credentials: 'Email ou mot de passe incorrect.', user_already_exists: 'Un compte existe déjà avec cet email.', email_exists: 'Un compte existe déjà avec cet email.', weak_password: 'Ce mot de passe est trop simple.', email_address_invalid: 'Cet email n’est pas valide.', email_not_confirmed: 'Confirme d’abord ton adresse avec l’email reçu.', over_request_rate_limit: 'Trop d’essais. Attends une minute.', over_email_send_rate_limit: 'Trop d’inscriptions en ce moment. Réessaie plus tard.', signup_disabled: 'Les inscriptions sont fermées pour l’instant.'};
+  invalid_credentials: 'Pseudo ou mot de passe incorrect.', user_already_exists: 'Ce pseudo est déjà pris.', email_exists: 'Ce pseudo est déjà pris.', weak_password: 'Ce mot de passe est trop simple.', email_address_invalid: 'Ce pseudo n’est pas accepté.', over_request_rate_limit: 'Trop d’essais. Attends une minute.', over_email_send_rate_limit: 'Trop d’inscriptions en ce moment. Réessaie plus tard.', signup_disabled: 'Les inscriptions sont fermées pour l’instant.'};
 const euro = c => (c / 100).toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
 const cents = s => {const t = String(s).replace(/[\s€]/g, '').replace(',', '.'); return /^\d{1,5}(\.\d{1,2})?$/.test(t) ? Math.round(+t * 100) : 0};
 const when = d => {const t = new Date(d), n = Date.now() - t; return n < 6e4 ? 'à l’instant' : n < 36e5 ? `il y a ${Math.round(n / 6e4)} min` : t.toDateString() === new Date().toDateString() ? t.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : t.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'})};
@@ -99,21 +99,21 @@ export function market(x) {
     return () => pick;
   }
   const cityHtml = (id, v = '') => `<label class="lb" for="${id}">Ta ville</label><input id="${id}" autocomplete="off" placeholder="Lyon, Lille…" value="${esc(v)}"><div class="row cl" id="${id}l"></div>`;
-  const PSEUDO = /^[\p{L}\p{N}_.-]{3,20}$/u;
+  // Pas d'email : Supabase en exige un, on lui donne donc une adresse interne tirée du pseudo, qui ne reçoit rien.
+  const PSEUDO = /^[a-z0-9][a-z0-9_-]{2,19}$/i, RULE = 'Pseudo : 3 à 20 lettres sans accent ou chiffres, sans espace.', login = p => p.toLowerCase() + '@membre.optcg-potes.pages.dev';
   function paintLogin(signup) {
-    const c = $('cpt'); c.innerHTML = `<h2>${signup ? 'Créer ton compte' : 'Se connecter'}</h2><p>Un compte sert à vendre, écrire aux vendeurs et retrouver ta collection sur tous tes appareils.</p><form class="box" id="lf">${signup ? '<label class="lb" for="lp1">Ton pseudo</label><input id="lp1" maxlength="20" autocomplete="nickname" required>' : ''}
-      <label class="lb" for="le">Email</label><input id="le" type="email" autocomplete="email" required><label class="lb" for="lw">Mot de passe${signup ? ', 8 caractères ou plus' : ''}</label><input id="lw" type="password" minlength="${signup ? 8 : 1}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>
-      ${signup ? `<p class="soft">Garde-le bien : le site ne peut pas encore te le renvoyer par email.</p>${cityHtml('lc')}<p class="soft">Seuls ta ville et ton pseudo sont visibles, jamais ton email ni ton adresse.</p><label class="ck"><input type="checkbox" id="lo" required> J’ai 15 ans ou plus et j’accepte les <a href="#regles">règles</a>.</label>` : ''}
+    const c = $('cpt'); c.innerHTML = `<h2>${signup ? 'Créer ton compte' : 'Se connecter'}</h2><p>Un compte sert à vendre, écrire aux vendeurs et retrouver ta collection sur tous tes appareils.</p><form class="box" id="lf"><label class="lb" for="lp1">Ton pseudo</label><input id="lp1" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false" required><label class="lb" for="lw">Mot de passe${signup ? ', 8 caractères ou plus' : ''}</label><input id="lw" type="password" minlength="${signup ? 8 : 1}" autocomplete="${signup ? 'new-password' : 'current-password'}" required>
+      ${signup ? `<p class="soft">Garde-le bien : on ne te demande pas d’email, donc personne ne peut te le renvoyer.</p>${cityHtml('lc')}<p class="soft">Seuls ta ville et ton pseudo sont visibles, jamais ton adresse.</p><label class="ck"><input type="checkbox" id="lo" required> J’ai 15 ans ou plus et j’accepte les <a href="#regles">règles</a>.</label>` : ''}
       <div class="row"><button class="go">${signup ? 'Créer mon compte' : 'Se connecter'}</button><button type="button" id="ls">${signup ? 'J’ai déjà un compte' : 'Créer un compte'}</button></div></form>`;
     const city = signup && cityBox('lc'); $('ls').onclick = () => paintLogin(!signup);
     $('lf').onsubmit = async e => {
-      e.preventDefault(); const go = e.submitter || $('lf').querySelector('.go'), pseudo = signup && $('lp1').value.trim();
-      if (signup && !PSEUDO.test(pseudo)) return toast('Pseudo : 3 à 20 lettres ou chiffres, sans espace.'); if (signup && !city()) {toast('Choisis ta ville dans la liste.'); return $('lc').focus()}
+      e.preventDefault(); const go = e.submitter || $('lf').querySelector('.go'), pseudo = $('lp1').value.trim();
+      if (!PSEUDO.test(pseudo)) return toast(signup ? RULE : ERR.invalid_credentials); if (signup && !city()) {toast('Choisis ta ville dans la liste.'); return $('lc').focus()}
       go.disabled = true;
       try {
         if (signup) {const t = await rows('optcg_profiles?select=id&pseudo=ilike.' + encodeURIComponent(pseudo.replace(/_/g, '\\_'))); if (t.length) {go.disabled = false; return toast('Ce pseudo est déjà pris.')}}
-        const r = await raw(signup ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', {method: 'POST', body: {email: $('le').value.trim(), password: $('lw').value}, auth: false});
-        if (!r.access_token) {c.innerHTML = '<h2>Vérifie tes emails</h2><p>Touche le lien que tu viens de recevoir, puis reviens te connecter.</p>'; return}
+        const r = await raw(signup ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', {method: 'POST', body: {email: login(pseudo), password: $('lw').value}, auth: false});
+        if (!r.access_token) throw Error('signup_disabled');
         keep(r); if (signup) await rows('optcg_profiles', {method: 'POST', body: {id: ses.id, pseudo, ...city()}}).catch(x => {if (x.code !== '23505') throw x; toast('Ce pseudo vient d’être pris, choisis-en un autre.')});
         await enter(); done();
       } catch (x) {say(x); go.disabled = false}
@@ -121,7 +121,7 @@ export function market(x) {
   }
   function paintProfile() { // compte créé mais profil manquant
     $('cpt').innerHTML = `<h2>Termine ton profil</h2><form class="box" id="pf"><label class="lb" for="pp">Ton pseudo</label><input id="pp" maxlength="20" required>${cityHtml('pc')}<div class="row"><button class="go">Enregistrer</button><button type="button" id="po">Me déconnecter</button></div></form>`; const city = cityBox('pc'); $('po').onclick = leave;
-    $('pf').onsubmit = async e => {e.preventDefault(); const pseudo = $('pp').value.trim(); if (!PSEUDO.test(pseudo)) return toast('Pseudo : 3 à 20 lettres ou chiffres, sans espace.'); if (!city()) return toast('Choisis ta ville dans la liste.'); try {await rows('optcg_profiles', {method: 'POST', body: {id: ses.id, pseudo, ...city()}}); await enter(); done()} catch (x) {x.code === '23505' ? toast('Ce pseudo est déjà pris.') : say(x)}};
+    $('pf').onsubmit = async e => {e.preventDefault(); const pseudo = $('pp').value.trim(); if (!PSEUDO.test(pseudo)) return toast(RULE); if (!city()) return toast('Choisis ta ville dans la liste.'); try {await rows('optcg_profiles', {method: 'POST', body: {id: ses.id, pseudo, ...city()}}); await enter(); done()} catch (x) {x.code === '23505' ? toast('Ce pseudo est déjà pris.') : say(x)}};
   }
   const done = () => {const f = next; next = null; if (f) {location.hash = 'marche'; setTimeout(f, 60)} else paintAccount(); toast(`Bienvenue ${prof?.pseudo || ''} !`)};
   function leave() {raw('/auth/v1/logout', {method: 'POST'}).catch(() => {}); keep(null); prof = null; box = []; badge(); paintLogin(false)}
@@ -179,7 +179,7 @@ export function market(x) {
   }
   const paintRules = () => $('rgl').innerHTML = `<h2>Règles, conseils et données</h2><div class="box"><h3>Pour acheter et vendre sans souci</h3><p>Le site met seulement les gens en contact. Il n’encaisse rien, ne vérifie pas les cartes et ne règle pas les litiges.</p><p>Demande une photo de la vraie carte, recto et verso, avant de payer.</p><p>Retrouvez-vous dans un lieu public, en journée. Si tu as moins de 18 ans, viens avec un adulte.</p><p>Pour un envoi, utilise un paiement avec protection acheteur et un envoi suivi. Ne donne jamais un code reçu par SMS.</p></div>
     <div class="box"><h3>Ce qui est interdit</h3><p>Fausses cartes et proxys vendus comme vrais, annonces de cartes que tu n’as pas, insultes, spam. Un compte signalé peut être supprimé.</p></div>
-    <div class="box"><h3>Tes données</h3><p>Le site garde ton email, ton pseudo, ta ville, ta collection, tes annonces et tes messages, pour faire marcher le marché. Ils sont stockés chez Supabase, à Paris. Rien n’est vendu et il n’y a pas de publicité.</p><p>Tout le monde voit ton pseudo, ta ville et tes annonces. Ta collection reste cachée tant que tu ne l’actives pas. Tes messages sont lus par toi et l’autre personne, et par l’administrateur en cas de signalement.</p><p>« Supprimer mon compte », dans ton compte, efface tout.${CONTACT ? ` Pour toute question : ${esc(CONTACT)}` : ''}</p></div>`;
+    <div class="box"><h3>Tes données</h3><p>Le site garde ton pseudo, ta ville, ta collection, tes annonces et tes messages, pour faire marcher le marché. Ils sont stockés chez Supabase, à Paris. Rien n’est vendu et il n’y a pas de publicité.</p><p>Tout le monde voit ton pseudo, ta ville et tes annonces. Ta collection reste cachée tant que tu ne l’actives pas. Tes messages sont lus par toi et l’autre personne, et par l’administrateur en cas de signalement.</p><p>« Supprimer mon compte », dans ton compte, efface tout.${CONTACT ? ` Pour toute question : ${esc(CONTACT)}` : ''}</p></div>`;
 
   /* ---------- affichage ---------- */
   function show(v, a) {
