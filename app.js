@@ -1,7 +1,7 @@
 import {SUPABASE_URL, SUPABASE_KEY} from './config.js';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=3';
-import {read, lookup, readPhoto, warm} from './lire.js?v=3';
+import {ready, similar, fold} from './scan.js?v=4';
+import {read, lookup, readPhoto, warm} from './lire.js?v=4';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);

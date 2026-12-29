@@ -127,14 +127,17 @@ export function lookup(reads, cards, frames = true) {
   const [code, seen] = vote('code'), power = +vote('power')[0] || null, cost = +vote('cost')[0] || null, N = {}; for (const r of reads) for (const c in r.name.hit) N[c] = Math.max(N[c] || 0, r.name.hit[c]);
   const top = Math.max(0, ...Object.values(N)), text = reads.reduce((a, r) => r.name.top > a.top ? r.name : a, {top: 0, text: ''}).text, got = {code, power, cost, name: top > .7 ? text : ''};
   const agree = c => {const x = cards[c]; let y = 0, n = 0; if (power) x[6] === power ? y++ : n++; if (cost && x[4] !== 'Leader') x[3] === cost ? y++ : n++; if (top > .75) (N[c] || 0) > top - .15 ? y += 2 : n += 2; return [y, n]};
-  if (code) {const [y, n] = agree(code); if ((y > n && y > 1) || (frames && !n && seen + y > 2)) return {code, sure: true, list: [code], read: got}}
+  // Cartes de même coût et même puissance dont le numéro ne diffère que d'un chiffre : sans le nom, on ne tranche pas.
+  const twins = code && top <= .75 ? Object.keys(cards).filter(c => c.length === code.length && c !== code && cards[c][3] === cards[code][3] && cards[c][6] === cards[code][6] && [...c].filter((q, i) => q !== code[i]).length === 1) : [];
+  if (code) {const [y, n] = agree(code); if ((!twins.length || (frames && seen > 3 && !n)) && ((y > n && y > 1) || (frames && !n && seen + y > 2))) return {code, sure: true, list: [code], read: got}}
   // Sans numéro sûr : nom, puissance et coût, puis le morceau de numéro lu pour départager.
-  const raw = [...new Set(reads.flatMap(r => r.raw))].map(t => digits(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))), near = c => Math.min(9, ...raw.map(t => {const k = digits(c.replace('-', '')); let b = 9; for (let i = 0; i <= Math.max(0, t.length - k.length + 1); i++) b = Math.min(b, apart(t.slice(i, i + k.length), k)); return b}));
+  const raw = [...new Set(reads.flatMap(r => r.raw))].map(t => digits(t.toUpperCase().replace(/[^A-Z0-9]/g, ''))), near = c => c.length < 5 ? 9 : Math.min(9, ...raw.map(t => {const k = digits(c.replace('-', '')); let b = 9; for (let i = 0; i <= Math.max(0, t.length - k.length + 1); i++) b = Math.min(b, apart(t.slice(i, i + k.length), k)); return b}));
   let l = [];
   if (top > .6) for (const c in N) if (N[c] > top - .08) {const x = cards[c]; if (power && x[6] !== power) continue; if (cost && x[4] !== 'Leader' && x[3] !== cost) continue; l.push({c, s: N[c], d: near(c)})}
   // Coût ou puissance mal lu : on propose quand même les cartes de ce nom, sans rien valider.
   const loose = !l.length && top > .85; if (loose) for (const c in N) if (N[c] > top - .08) l.push({c, s: N[c] + (cards[c][6] === power ? .2 : 0) + (cards[c][3] === cost ? .2 : 0), d: near(c)});
   if (code && !l.some(x => x.c === code)) l.push({c: code, s: 1, d: 0});
+  for (const c of twins) if (!l.some(x => x.c === c)) l.push({c, s: .5, d: 1});
   l.sort((a, b) => a.d - b.d || b.s - a.s);
   // Sans le numéro complet, il faut un nom net, et soit le coût et la puissance, soit presque tout le numéro.
   // Le coût, un seul chiffre, se lit parfois mal : il ne suffit pas à départager deux cartes du même nom.
