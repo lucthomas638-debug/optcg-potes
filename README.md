@@ -12,11 +12,8 @@ Petit site pour gérer sa collection One Piece Card Game et la comparer entre po
 ## Mettre en ligne
 Settings, Pages, « Deploy from a branch », branche `main`, dossier `/ (root)`. Avec un compte GitHub gratuit, le dépôt doit être public.
 
-## Activer les groupes en direct
-1. Dans un projet Supabase, exécuter `supabase/schema.sql`.
-2. Copier l'URL du projet et la clé « publishable » dans `config.js`.
-
-Le code d'un groupe suffit pour y entrer et voir les cartes de ses membres : ne le donner qu'à ses potes.
+## Base Supabase
+Le site utilise le projet `optcg-potes` (adresse et clé publique dans `config.js`, schéma dans `supabase/schema.sql`). Les tables des groupes sont fermées : tout passe par des fonctions. Le code d'un groupe suffit pour y entrer et voir les cartes de ses membres : ne le donner qu'à ses potes. Un projet gratuit se met en pause après une semaine sans visite.
 
 ## Images
 `img/*.webp` contient les images des cartes, rangées par paquets d'environ 1 Mo, et `data/images.json` dit où trouver chacune. Le site ne charge que les paquets affichés. On peut aussi importer ses propres images, qui restent sur l'appareil : `OP01-016 Nami.webp`, `OP01-016 Nami v2.webp`, `DON!! Kyros.webp`.

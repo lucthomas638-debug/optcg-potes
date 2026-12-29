@@ -66,3 +66,14 @@ $$;
 
 revoke all on function public.optcg_join(text,text,jsonb), public.optcg_create(text,text,jsonb), public.optcg_save(uuid,jsonb), public.optcg_state(uuid), public.optcg_leave(uuid) from public;
 grant execute on function public.optcg_join(text,text,jsonb), public.optcg_create(text,text,jsonb), public.optcg_save(uuid,jsonb), public.optcg_state(uuid), public.optcg_leave(uuid) to anon, authenticated;
+
+-- Catalogue : lecture pour tous, écriture pour personne depuis le site.
+create table public.optcg_cards (
+  code text primary key, name_en text not null, name_fr text, colors text, category text, rarity text, cost int, power int, counter int,
+  types_en text, types_fr text, effect_en text, trigger_en text, effect_fr text, trigger_fr text, fr_official boolean not null default false
+);
+create index optcg_cards_lookup on public.optcg_cards (cost, power);
+alter table public.optcg_cards enable row level security;
+create policy "catalogue lisible par tous" on public.optcg_cards for select to anon, authenticated using (true);
+revoke all on public.optcg_cards from anon, authenticated;
+grant select on public.optcg_cards to anon, authenticated;

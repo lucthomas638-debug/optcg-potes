@@ -3,7 +3,7 @@
 <title>OPTCG entre potes</title><meta name="claude:search" content="Appli de collection One Piece Card Game en français : scanner de cartes par la caméra ou une photo, choix de la version, nombre d’exemplaires, recherche par nom, numéro ou description, decks et cartes manquantes. Gestionnaire de collection et deck checker, violet et rose."><meta name="description" content="Gère ta collection One Piece Card Game, scanne tes cartes et compare avec tes potes.">
 <meta name="theme-color" content="#4b1d73"><link rel="icon" href="icon.svg"><link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@110,800&family=Figtree:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="style.css?v=4"></head><body>
+<link rel="stylesheet" href="style.css?v=5"></head><body>
 <header><div class="in"><h1>OPTCG entre potes</h1><p id="sum" aria-live="polite">Chargement…</p></div></header>
 <nav aria-label="Vues"><a href="#cartes">Mes cartes</a><a href="#scan">Scanner</a><a href="#decks">Decks</a><a href="#potes">Potes</a></nav>
 <main class="in">
@@ -25,9 +25,9 @@
  <div id="maybe" class="box" hidden></div><div class="grid" id="found"></div><dialog id="pick" aria-labelledby="pt"></dialog></section>
 <section id="v-decks" hidden><h2>Les decks les plus proches de ta collection</h2><p class="soft">Chaque deck est compté seul. Le leader n’est pas dans les 50 cartes.</p><div id="dl"></div></section>
 <section id="v-deck" hidden><a class="btn" href="#decks">Retour aux decks</a><div id="dh"></div><div class="row"><button class="go" id="cm">Copier ce qu’il me manque</button><button id="cd">Copier le deck pour OPlayTCG</button><button id="only" aria-pressed="false">Voir seulement les manquantes</button></div><div class="grid" id="dg"></div></section>
-<section id="v-potes" hidden><h2>Comparer avec tes potes</h2><div id="grp"></div>
- <div class="box"><h3>Comparer par lien</h3><p>Envoie ton lien à un pote. En l’ouvrant, il voit tes cartes d’aujourd’hui et peut les comparer aux siennes.</p><label class="lb" for="me">Ton pseudo</label><input id="me" maxlength="24" autocomplete="nickname"><div class="row"><button class="go" id="share">Partager mon lien</button></div><p id="shmsg" aria-live="polite"></p></div>
- <div id="cmp"></div></section>
+<section id="v-potes" hidden><h2>Les collections de tes potes</h2><div id="grp"></div>
+ <div id="cmp"></div>
+ <div class="box"><h3>Comparer par lien</h3><p>Envoie ton lien à un pote. En l’ouvrant, il voit tes cartes d’aujourd’hui et peut les comparer aux siennes.</p><label class="lb" for="me">Ton pseudo</label><input id="me" maxlength="24" autocomplete="nickname"><div class="row"><button class="go" id="share">Partager mon lien</button></div><p id="shmsg" aria-live="polite"></p></div></section>
 </main><div id="toast" role="status" hidden></div>
 <footer class="in soft">Projet de fans, sans lien avec Bandai. Textes des cartes : base libre Punk Records. ONE PIECE CARD GAME © Eiichiro Oda/Shueisha, Toei Animation, Bandai.</footer>
-<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=4"></script></body></html>
+<script src="vendor/tesseract.min.js" defer></script><script type="module" src="app.js?v=5"></script></body></html>

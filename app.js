@@ -1,7 +1,7 @@
 import {SUPABASE_URL, SUPABASE_KEY} from './config.js';
 import {ROLES, DECKS, STARTER} from './data/decks.js';
-import {ready, similar, fold} from './scan.js?v=4';
-import {read, lookup, readPhoto, warm} from './lire.js?v=4';
+import {ready, similar, fold} from './scan.js?v=5';
+import {read, lookup, readPhoto, warm} from './lire.js?v=5';
 
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -27,7 +27,7 @@ const name = k => {const x = CARDS[base(k)], v = ver(k); return (x ? (lang === '
 const num = k => k.startsWith('DON_') ? '' : k.replace('_', ' ');
 
 let own = clean(load('optcg-cards', {})), past = [], color = '', nRes = 24, nMine = 60, only = false, found = [];
-let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'his', dirty = load('optcg-dirty', false);
+let friends = load('optcg-friends', {}), me = load('optcg-me', ''), team = load('optcg-team', null), group = null, target = null, view3 = 'all', nCol = 60, dirty = load('optcg-dirty', false);
 const pics = {}, sel = {};
 // Vraies images rangées en paquets (data/images.json + img/*.webp, des WebP à plusieurs images), chargées seulement quand la carte est à l'écran.
 let IMG = {}; const real = {}, packs = {};
@@ -345,7 +345,7 @@ $('share').onclick = async () => {
   const u = await link(); if (navigator.share) try {await navigator.share({title: `Les cartes de ${me}`, url: u}); return} catch (e) {if (e.name === 'AbortError') return}
   try {await navigator.clipboard.writeText(u); $('shmsg').textContent = 'Lien copié. Envoie-le à ton pote.'} catch {$('shmsg').textContent = 'Copie refusée par le navigateur.'}
 };
-const live = !!(SUPABASE_URL && SUPABASE_KEY);
+const live = !!(SUPABASE_URL && SUPABASE_KEY) && self === top; // la page Claude ne peut pas joindre Supabase
 async function rpc(fn, body) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {method: 'POST', headers: {apikey: SUPABASE_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(body)}), t = await r.text(), j = t ? JSON.parse(t) : null;
   if (!r.ok) throw Error(j?.message || 'erreur'); return j;
@@ -361,29 +361,38 @@ async function sync(first) {
   catch (e) {if (e.message === 'membre_inconnu') {team = group = null; store('optcg-team', null); draw()} if (first) fail(e)}
 }
 async function enter(fn, body) {try {const r = await rpc(fn, {...body, p_pseudo: me, p_cards: own}); team = r.secret; store('optcg-team', team); dirty = false; store('optcg-dirty', false); await sync(true); draw()} catch (e) {fail(e)}}
+// Même personne sur un autre appareil : un lien privé rouvre sa collection, et les cartes déjà notées ici sont ajoutées.
+async function readMe() {
+  const m = location.hash.match(/^#moi=([0-9a-f-]{36})$/i); if (!m || !live) return; history.replaceState(null, '', '#potes');
+  try {
+    const g = await rpc('optcg_state', {p_secret: m[1]}), x = g.members.find(q => q.me), c = clean(x.cards); for (const k in own) c[k] = Math.max(c[k] || 0, own[k]);
+    team = m[1]; group = g; own = c; me = x.pseudo; store('optcg-team', team); store('optcg-me', me); $('me').value = me; dirty = true; commit(); toast(`Collection de ${me} retrouvée.`);
+  } catch (e) {fail(e)}
+}
+const many = o => {const n = Object.values(o).reduce((a, b) => a + b, 0); return `${n} carte${n > 1 ? 's' : ''}`};
 function drawPotes() {
   const g = $('grp');
   if (!live) g.innerHTML = '';
-  else if (!team) g.innerHTML = `<div class="box"><h3>Groupe en direct</h3><p>Chacun voit les cartes des autres, toujours à jour.</p><label class="lb" for="gm">Ton pseudo</label><input id="gm" maxlength="24" value="${esc(me)}"><label class="lb" for="gc">Code du groupe, si un pote t’en a donné un</label><input id="gc" maxlength="12" autocapitalize="characters"><label class="lb" for="gn">Ou nom d’un nouveau groupe</label><input id="gn" maxlength="40"><div class="row"><button class="go" id="gj">Rejoindre</button><button id="gk">Créer le groupe</button></div></div>`;
-  else g.innerHTML = `<div class="box"><h3>${esc(group?.name || 'Ton groupe')}</h3>${group ? `<p>Code à donner à tes potes :</p><p class="code">${esc(group.code)}</p>` : '<p>Connexion au groupe…</p>'}<div class="row"><button id="gc2">Copier le code</button><button id="gq">Quitter le groupe</button></div></div>`;
+  else if (!team) g.querySelector('#gj') || (g.innerHTML = `<div class="box"><h3>Groupe en direct</h3><p>Chacun voit les cartes des autres, toujours à jour.</p><label class="lb" for="gm">Ton pseudo</label><input id="gm" maxlength="24" value="${esc(me)}"><label class="lb" for="gc">Code du groupe, si un pote t’en a donné un</label><input id="gc" maxlength="12" autocapitalize="characters"><label class="lb" for="gn">Ou nom d’un nouveau groupe</label><input id="gn" maxlength="40"><div class="row"><button class="go" id="gj">Rejoindre</button><button id="gk">Créer le groupe</button></div></div>`);
+  else g.innerHTML = `<div class="box"><h3>${esc(group?.name || 'Ton groupe')}</h3>${group ? `<p>Code à donner à tes potes :</p><p class="code">${esc(group.code)}</p><p>${group.members.map(m => `<b>${esc(m.pseudo)}</b> : ${many(m.me ? own : clean(m.cards))}`).join('<br>')}</p>` : '<p>Connexion au groupe…</p>'}<div class="row"><button class="go" id="gc2">Copier le code</button><button id="gm2">Mon lien pour un autre appareil</button><button id="gq">Quitter le groupe</button></div></div>`;
   if (live && !team) {const go = (fn, k, id) => {me = $('gm').value.trim(); store('optcg-me', me); $('me').value = me; const v = $(id).value.trim(); if (!me || !v) return toast(!me ? 'Écris ton pseudo.' : id === 'gc' ? 'Écris le code du groupe.' : 'Donne un nom au groupe.'); enter(fn, {[k]: v})}; $('gj').onclick = () => go('optcg_join', 'p_code', 'gc'); $('gk').onclick = () => go('optcg_create', 'p_name', 'gn')}
-  if (live && team) {$('gc2').onclick = e => group && copy(e.target, group.code); let sure = false; $('gq').onclick = async e => {if (!sure) {sure = true; e.target.textContent = 'Confirmer : quitter le groupe'; return} try {await rpc('optcg_leave', {p_secret: team}); team = group = null; store('optcg-team', null); draw()} catch (x) {fail(x)}}}
+  if (live && team) {$('gc2').onclick = e => group && copy(e.target, group.code); $('gm2').onclick = async e => {await copy(e.target, location.origin + location.pathname + '#moi=' + team); toast('Lien copié. Garde-le pour toi : il permet de modifier ta collection.')}; let sure = false; $('gq').onclick = async e => {if (!sure) {sure = true; e.target.textContent = 'Confirmer : quitter le groupe'; return} try {await rpc('optcg_leave', {p_secret: team}); team = group = null; store('optcg-team', null); draw()} catch (x) {fail(x)}}}
   const l = people(); if (!l.some(p => p.id === target)) target = l[0]?.id;
-  const p = l.find(x => x.id === target); if (!p) {$('cmp').innerHTML = '<p>Personne à comparer pour l’instant.</p>'; return}
+  const p = l.find(x => x.id === target); if (!p) {$('cmp').innerHTML = `<p>${team ? 'Donne le code à tes potes : leurs collections apparaîtront ici.' : 'Aucune collection à voir pour l’instant.'}</p>`; return}
   const all = [...new Set([...Object.keys(own), ...Object.keys(p.cards)])].sort(), A = c => own[c] || 0, B = c => p.cards[c] || 0;
-  const V = {his: [`${p.pseudo} a, pas toi`, all.filter(c => B(c) && !A(c))], mine: [`Tu as, pas ${p.pseudo}`, all.filter(c => A(c) && !B(c))], both: ['En commun', all.filter(c => A(c) && B(c))], swap: ['Échanges possibles', all.filter(c => (A(c) > 4 && B(c) < 4) || (B(c) > 4 && A(c) < 4))]};
+  const V = {all: ['Toutes ses cartes', all.filter(B)], his: [`${p.pseudo} a, pas toi`, all.filter(c => B(c) && !A(c))], mine: [`Tu as, pas ${p.pseudo}`, all.filter(c => A(c) && !B(c))], both: ['En commun', all.filter(c => A(c) && B(c))], swap: ['Échanges possibles', all.filter(c => (A(c) > 4 && B(c) < 4) || (B(c) > 4 && A(c) < 4))]};
   $('cmp').innerHTML = `<div class="row" role="group" aria-label="Choisir un pote">${l.map(x => `<button data-p="${esc(x.id)}" aria-pressed="${x.id === target}">${esc(x.pseudo)}</button>`).join('')}</div>
   <h3 style="margin:20px 0 10px">Toi et ${esc(p.pseudo)}</h3>${p.link ? `<p class="soft">Cartes reçues par lien le ${new Date(p.at).toLocaleDateString('fr-FR')}. <button data-x="${esc(p.link)}">Retirer</button></p>` : ''}
   <div class="row" style="margin:10px 0">${Object.entries(V).map(([k, [t, x]]) => `<button data-v="${k}" aria-pressed="${k === view3}">${esc(t)} (${x.length})</button>`).join('')}</div>${view3 === 'swap' ? '<p class="soft">Cartes que l’un a en plus de 4 exemplaires et qui manquent à l’autre.</p>' : ''}
-  <div>${V[view3][1].slice(0, 300).map(c => `<div class="m"><b>${esc(name(c))} <span class="soft">${num(c)}</span></b><span>Toi ${A(c)}</span><span>${esc(p.pseudo)} ${B(c)}</span></div>`).join('') || '<p>Aucune carte ici.</p>'}</div>`;
+  ${view3 === 'all' ? `<div class="col">${V.all[1].slice(0, nCol).map(c => `<figure>${pic(c, name(c))}<figcaption><b>×${B(c)}</b> ${esc(name(c))}<span class="soft">${num(c)}</span></figcaption></figure>`).join('') || '<p>Sa collection est vide pour l’instant.</p>'}</div>${V.all[1].length > nCol ? '<button data-more>Voir plus de cartes</button>' : ''}` : `<div>${V[view3][1].slice(0, 300).map(c => `<div class="m"><b>${esc(name(c))} <span class="soft">${num(c)}</span></b><span>Toi ${A(c)}</span><span>${esc(p.pseudo)} ${B(c)}</span></div>`).join('') || '<p>Aucune carte ici.</p>'}</div>`}`;
 }
-$('cmp').onclick = e => {const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) target = b.dataset.p; if (b.dataset.v) view3 = b.dataset.v; if (b.dataset.x) {delete friends[b.dataset.x]; store('optcg-friends', friends)} draw()};
+$('cmp').onclick = e => {const b = e.target.closest('button'); if (!b) return; if (b.dataset.p) {target = b.dataset.p; nCol = 60} if ('more' in b.dataset) nCol += 60; if (b.dataset.v) view3 = b.dataset.v; if (b.dataset.x) {delete friends[b.dataset.x]; store('optcg-friends', friends)} draw()};
 
 // Descriptions, chargées après l'affichage. Elles servent aussi à la recherche et au scanner.
 let loading; const texts = () => loading ??= fetch('data/textes.json').then(r => r.json()).then(j => {
   TXT = j; FULL = Object.keys(CARDS).map(c => {const t = TXT[c] || [], x = CARDS[c]; return [c, fold(`${t[2] || ''} ${t[3] || ''} ${x[9] || x[8]}`), fold(`${t[0] || ''} ${t[1] || ''} ${x[8]}`)]}); draw();
 }).catch(e => {loading = null; throw e});
-addEventListener('hashchange', async () => {await readLink(); draw(); scrollTo(0, 0)});
-await readLink(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
+addEventListener('hashchange', async () => {await readLink(); await readMe(); draw(); scrollTo(0, 0)});
+await readLink(); draw(); await readMe(); draw(); sync(true); setInterval(() => sync(), 20000); document.addEventListener('visibilitychange', () => sync());
 texts().catch(() => toast('Les descriptions n’ont pas pu être chargées.'));
 openCloud();
